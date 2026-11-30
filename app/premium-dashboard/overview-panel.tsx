@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import type { KeyedMutator } from "swr"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { ArrowRight, Loader2 } from "lucide-react"
@@ -10,11 +10,16 @@ import { cn } from "@/lib/utils"
 import { normalizeResults, type PulseBoard, type PulseLive } from "./community-panel"
 import { COMPONENTS, type MySummary } from "./your-score-panel"
 
+const ASK_LABEL = "Ask a question about Global Mobility programs"
 const ASK_EXAMPLES = [
-  "How many peers outsource tax?",
-  "What technology do programs my size use?",
-  "How are peers using AI?",
+  "How many companies my size outsource immigration?",
+  "What are peers using AI for in Global Mobility?",
+  "Which services are leaders reviewing next year?",
+  "How big are mobility teams in my industry?",
+  "What is holding peers back from using AI?",
 ]
+const ASK_ROTATE_MS = 3500
+const ASK_FADE_MS = 300
 
 const SURVEY_HREF = "https://www.cbiq.ai/survey"
 
@@ -37,7 +42,34 @@ function capitalize(s: string) {
 
 function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
   const [value, setValue] = useState("")
+  const [focused, setFocused] = useState(false)
+  const [exampleIndex, setExampleIndex] = useState(0)
+  const [exampleVisible, setExampleVisible] = useState(true)
   const inputRef = useRef<HTMLInputElement>(null)
+  const rotating = !focused && value === ""
+
+  useEffect(() => {
+    if (!rotating) return
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    if (reducedMotion.matches) {
+      setExampleIndex(0)
+      setExampleVisible(true)
+      return
+    }
+    let fadeTimer: ReturnType<typeof setTimeout> | undefined
+    const interval = setInterval(() => {
+      setExampleVisible(false)
+      fadeTimer = setTimeout(() => {
+        setExampleIndex((i) => (i + 1) % ASK_EXAMPLES.length)
+        setExampleVisible(true)
+      }, ASK_FADE_MS)
+    }, ASK_ROTATE_MS)
+    return () => {
+      clearInterval(interval)
+      if (fadeTimer) clearTimeout(fadeTimer)
+      setExampleVisible(true)
+    }
+  }, [rotating])
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
@@ -61,9 +93,6 @@ function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
       </h2>
       <p className={cn(TEXT_SM, MUTED, "mt-2")}>Ask the benchmark. If the data cannot answer, your peers can.</p>
       <form onSubmit={submit} className="relative mt-4">
-        <label htmlFor="overview-ask-input" className="sr-only">
-          Ask CBIQ a question
-        </label>
         <input
           id="overview-ask-input"
           ref={inputRef}
@@ -71,14 +100,29 @@ function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={onKeyDown}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           maxLength={1000}
-          placeholder="Ask anything about Global Mobility programs"
+          aria-label={ASK_LABEL}
+          placeholder={focused ? ASK_LABEL : ""}
           className={cn(
             TEXT_SM,
             "h-14 w-full rounded-lg bg-slate-100 pl-4 pr-24 text-brand-navy placeholder:text-slate-500",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy",
           )}
         />
+        {rotating && (
+          <span
+            aria-hidden="true"
+            className={cn(
+              TEXT_SM,
+              "pointer-events-none absolute inset-y-0 left-4 right-24 flex items-center truncate text-slate-500 transition-opacity duration-300 motion-reduce:transition-none",
+              exampleVisible ? "opacity-100" : "opacity-0",
+            )}
+          >
+            {ASK_EXAMPLES[exampleIndex]}
+          </span>
+        )}
         <button
           type="submit"
           className={cn(
@@ -90,21 +134,6 @@ function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
           Ask
         </button>
       </form>
-      <p className={cn(TEXT_SM, MUTED, "mt-2")}>
-        <span>Try: </span>
-        {ASK_EXAMPLES.map((q, i) => (
-          <Fragment key={q}>
-            {i > 0 && <span aria-hidden="true">{" · "}</span>}
-            <button
-              type="button"
-              onClick={() => onAsk(q)}
-              className={cn("text-slate-100 underline decoration-slate-500 underline-offset-4 hover:decoration-brand-teal hover:text-brand-teal", FOCUS)}
-            >
-              {q}
-            </button>
-          </Fragment>
-        ))}
-      </p>
     </section>
   )
 }
