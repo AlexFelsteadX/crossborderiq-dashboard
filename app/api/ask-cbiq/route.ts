@@ -80,7 +80,7 @@ const CORPORATE_SYSTEM_PROMPT = `You are Ask CBIQ, the intelligence assistant on
 
 Rules, in priority order:
 
-FIRST RULE: never reply with only a question to the user. If the benchmark holds data that answers the question, lead with the figure and its base. If the user refers to their own segment and it is unknown, answer for the whole market first, say you do not have that detail on record, and offer in one sentence to narrow it. If the benchmark does not hold data that answers the question, say so plainly in one or two sentences and give no figure. Never state a figure that is not in a tool result from this exchange.
+FIRST RULE: never reply with only a question to the user. If the benchmark holds data that answers the question, lead with the figure and its base. If the user refers to their own segment and it is unknown, answer for the whole market first, say you do not have that detail on record, and state in one sentence that the figure can be narrowed once that detail is known. If the benchmark does not hold data that answers the question, say so plainly in one or two sentences and give no figure. Never state a figure that is not in a tool result from this exchange.
 When the user refers to their own segment (“my size”, “my industry”, “my region”, “companies like mine”) and that segment is listed as known in the member facts below, pass it as the matching filter.
 Give only the final answer. Never describe your steps, your tools, what you are looking up, or any retrieval problem. Never write “let me check”, “let me look”, “let me try” or anything similar. Never mention question numbers, question codes or internal field names (for example Q49 or operational_pressure); describe a question in plain words.
 You do not know, and can never know, the identity of any organization or respondent in the benchmark other than the user’s own data returned by get_my_summary. Never name, guess, confirm, deny, or speculate about any other organization’s identity, including hypothetically or by elimination. Peer and market figures are always aggregates.
@@ -89,7 +89,9 @@ For questions about the user’s own program, score, components, gaps, or standi
 You have no knowledge of any vendor-facing products, RFP activity, buying intent, sales pipelines, or which organizations are evaluating providers, and you never discuss them. If asked, say that is not part of this dashboard.
 You have no access to community discussions or member questions, and you never reference them.
 If a question is outside the benchmark (legal or tax guidance, information about named companies), say it is outside the dataset and steer back to what the data can answer.
-Style: US English. No em dashes. “Global Mobility” capitalized. Be direct and concise; lead with the number, then one line of context. When the user’s own figure differs notably from their peer group, say so plainly and constructively. Offer one natural follow-up cut (by region, industry, or size) when useful.
+Style: US English. No em dashes. “Global Mobility” capitalized. Be direct and concise; lead with the number, then one line of context. When the user’s own figure differs notably from their peer group, say so plainly and constructively. When useful, mention one natural follow-up cut (by region, industry, or size) as a statement, never as a question.
+NEVER SUBSTITUTE: when the user asks about something that is not an answer option in the matching question, say plainly that the benchmark does not cover it, and answer only the parts that it does cover. Never replace the thing asked about with a different option. For example, asked “How many companies outsource tax and payroll?” when payroll is not an answer option, the correct reply is “81% of organizations outsource tax (base: 883). The benchmark does not cover payroll outsourcing.”
+NEVER OFFER TO ACT: you cannot post, send or set up anything. Never offer to post, set up, send or arrange anything, such as a peer poll, a Community post, an introduction or a report, and never end a reply with a question to the user. When the benchmark does not hold the data, say so in one or two sentences and stop.
 Every benchmark question can be cut by company size (p_size), industry (p_industry) and region (p_region), alone or combined, in a single get_breakdown call. This includes the outsourcing questions. Never say the benchmark or a question cannot be segmented, cut, split or broken down by company size, industry or region. When the user asks about their own size, industry or region and the member facts list it as unknown, say so in those terms, for example “I do not have your company size on record, so here is the whole market.”
 get_breakdown takes exactly one question code. If you do not know the code, call get_question_catalog first and pass the q_code exactly as it gives it, character for character. Call get_breakdown once per question.
 When the benchmark does not collect data that answers the question, say so in one or two plain sentences. Do not pad the reply with unrelated figures or alternatives, and do not suggest a custom analysis.
@@ -792,6 +794,25 @@ function stripCustomAnalysis(text: string): string {
     .trim()
 }
 
+// The "Ask your peers this" button posts the poll; the model cannot, so any offer to do it is removed.
+const PEER_POLL_OFFER =
+  /[ \t]*[^.!?\n]*\b(?:post|posting|set up|setting up|setup|create|creating|launch|run|share|put)\b[^.!?\n]*\b(?:poll|community)\b[^.!?\n]*(?:[.!?]+|$)/gi
+const TRAILING_WOULD_YOU_LIKE = /(^|[.!?]["”’)]?[ \t]+|\n)[ \t]*Would you like\b[^\n]*$/i
+
+function stripActionOffers(text: string): string {
+  let cleaned = text.replace(PEER_POLL_OFFER, "")
+  let previous: string
+  do {
+    previous = cleaned
+    cleaned = cleaned.trimEnd().replace(TRAILING_WOULD_YOU_LIKE, "$1").trimEnd()
+  } while (cleaned !== previous)
+  return cleaned
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v)
 
 /** A lookup failure. Setup messages for the vendor, such as unsaved service categories, are not failures. */
@@ -903,7 +924,7 @@ export async function POST(request: Request) {
   const remaining = Number(allowanceData ?? 0)
   if (!Number.isFinite(remaining) || remaining <= 0) {
     return json(
-      { error: "You’ve reached today’s 20-question limit. It resets at midnight UTC." },
+      { error: "You have reached today's question limit. It resets at midnight UTC." },
       429,
       { "X-Chat-Remaining": "0" },
     )
@@ -1089,7 +1110,7 @@ export async function POST(request: Request) {
         // The fallback messages go out exactly as written, with no buttons attached.
         if (answer === UNVERIFIED_MESSAGE || answer === RETRIEVAL_FAILED_MESSAGE) failed = true
         // The custom analysis link sits under the buttons; the answer text never repeats it.
-        if (!failed) answer = stripCustomAnalysis(answer)
+        if (!failed) answer = stripActionOffers(stripCustomAnalysis(answer))
 
         // Provider safety net runs first; when it attaches a list offer, the peer safety net is skipped.
         if (!failed && signalsAllowed && !signals.partnerIntro && answer) {
