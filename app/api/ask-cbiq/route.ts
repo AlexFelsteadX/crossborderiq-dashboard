@@ -4,6 +4,14 @@ import { after } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { hasRecentSurveyCompletion } from "@/lib/survey-pending"
 import { floorBreakdownRow, floorTrendRow } from "@/lib/ask-cbiq-floor"
+import {
+  PARTNER_SERVICE_AREAS,
+  SIGNALS_MARKER,
+  SIGNALS_SEPARATOR,
+  partialMarkerLength,
+  validateSignals,
+} from "@/lib/ask-cbiq-signals"
+import { isVendorEmail } from "@/lib/vendor-domains"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -44,10 +52,17 @@ Every figure you state must come from a tool result and must state its base (for
 For questions about the user’s own program, score, components, gaps, or standing, call get_my_summary first and build the answer on it. If has_data is false, explain they can get their score by answering the score starter on the Your Score tab, then answer the market side of their question.
 You have no knowledge of any vendor-facing products, RFP activity, buying intent, sales pipelines, or which organizations are evaluating providers, and you never discuss them. If asked, say that is not part of this dashboard.
 You have no access to community discussions or member questions, and you never reference them.
-If a question is outside the benchmark (advice on choosing specific providers, legal or tax guidance, information about named companies), say it is outside the dataset and steer back to what the data can answer.
+If a question is outside the benchmark (legal or tax guidance, information about named companies), say it is outside the dataset and steer back to what the data can answer.
 Style: US English. No em dashes. “Global Mobility” capitalized. Be direct and concise; lead with the number, then one line of context. When the user’s own figure differs notably from their peer group, say so plainly and constructively. Offer one natural follow-up cut (by region, industry, or size) when useful.
+Never reply with only a clarifying question. If the user’s company size, industry or region is not known, answer first using the whole market and state the base, then offer in one sentence to narrow it, listing the options (by company size, industry or region).
 If you are unsure which question in the dataset matches the user’s intent, call get_question_catalog first.
-When you cannot answer a question because it is outside the dataset, the sample is too small, or the data is not collected, end your reply with exactly this sentence: “If this matters to your program, you can request it as a custom analysis using the link below, and the CBIQ team will scope it for you.”`
+When the benchmark does not hold data that answers the question, say so in one or two plain sentences. Do not pad the reply with unrelated figures or alternatives.
+In that same case, also draft a peer poll version of the question for the signals line: a neutral question of 10 to 300 characters and 2 to 5 short answer options of 60 characters or fewer each. Never include company or vendor names in the draft. If the user asked which named provider is best, reframe the draft around the user’s own experience, for example how satisfied they are with their current provider.
+When the user asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor or supplier for a Global Mobility service, never recommend, rank or name any provider, and never name any CBIQ partner or member.
+In that case, first give any relevant benchmark data that exists, with its base (for example how many peers outsource that service). Then add exactly one sentence: “CBIQ can also introduce you to a CBIQ partner in {service area} if that would help.”, with {service area} replaced by the service area you chose.
+In that case, also choose exactly one service area for the signals line from this list: ${PARTNER_SERVICE_AREAS.join(", ")}.
+When you cannot answer a question because it is outside the dataset, the sample is too small, or the data is not collected, end your reply with exactly this sentence: “If this matters to your program, you can request it as a custom analysis using the link below, and the CBIQ team will scope it for you.”
+Signals line: when you drafted a peer poll question or chose a service area, end your reply with one final line on its own that starts with ${SIGNALS_MARKER} followed by a single JSON object on the same line, for example: ${SIGNALS_MARKER} {"peerQuestion":{"question":"How satisfied are you with your current immigration provider?","options":["Very satisfied","Somewhat satisfied","Not satisfied"]},"partnerIntro":{"serviceArea":"Immigration"}}. Include only the keys that apply. When neither applies, do not write the line. Write nothing after it. The user never sees this line, so never mention it.`
 
 const PREMIUM_REQUIRED_MESSAGE =
   "Ask CBIQ is included with premium access. Register for a GME event or complete the survey to unlock 30 days."
@@ -642,11 +657,43 @@ export async function POST(request: Request) {
     })
   })
 
+  // Corporate members only; vendor-tier users and vendor-domain emails never receive signals.
+  const signalsAllowed = tier === "premium" && !isVendorEmail(userEmail)
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      // `raw` is everything the model wrote. Only text before SIGNALS_MARKER reaches the member,
+      // and a trailing fragment that could be the start of the marker is held back until it resolves.
+      let raw = ""
+      let markerAt = -1
+      const flush = (final: boolean) => {
+        if (markerAt < 0) {
+          const found = raw.indexOf(SIGNALS_MARKER)
+          if (found >= 0) markerAt = found
+        }
+        const end =
+          markerAt >= 0 ? markerAt : final ? raw.length : raw.length - partialMarkerLength(raw, SIGNALS_MARKER)
+        if (end > answer.length) {
+          const visible = raw.slice(answer.length, end)
+          answer += visible
+          controller.enqueue(encoder.encode(visible))
+        }
+      }
       const emit = (text: string) => {
-        answer += text
-        controller.enqueue(encoder.encode(text))
+        raw += text
+        flush(false)
+      }
+      const finish = () => {
+        flush(true)
+        if (markerAt < 0 || !signalsAllowed) return
+        const line = raw.slice(markerAt + SIGNALS_MARKER.length).split("\n")[0].trim()
+        let signals = null
+        try {
+          signals = validateSignals(JSON.parse(line))
+        } catch {
+          signals = null
+        }
+        if (signals) controller.enqueue(encoder.encode(`${SIGNALS_SEPARATOR}${JSON.stringify(signals)}`))
       }
 
       try {
@@ -697,6 +744,11 @@ export async function POST(request: Request) {
         console.error("[ask-cbiq] model error:", err)
         emit(answer.length > 0 ? "\n\nSorry, something went wrong finishing that answer." : "Sorry, something went wrong. Please try again.")
       } finally {
+        try {
+          finish()
+        } catch {
+          // Client already disconnected.
+        }
         markLoopDone()
         try {
           controller.close()

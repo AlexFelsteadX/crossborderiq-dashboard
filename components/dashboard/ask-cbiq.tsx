@@ -7,6 +7,16 @@ import Link from "next/link"
 import { ArrowUp, FileSearch, Lock, MessageSquareText, RotateCcw, X } from "lucide-react"
 import { UNLOCK_HREF, UNLOCK_LINE } from "@/components/dashboard/locked-panel"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import {
+  PARTNER_NOTE_MAX,
+  PARTNER_SERVICE_AREAS,
+  SIGNALS_SEPARATOR,
+  isPartnerServiceArea,
+  validateSignals,
+  type AskSignals,
+  type PartnerServiceArea,
+  type PeerQuestionDraft,
+} from "@/lib/ask-cbiq-signals"
 
 const MAX_HISTORY_TURNS = 10
 const DAILY_LIMIT = 20
@@ -39,6 +49,29 @@ interface AskCbiqProps {
   initialQuestion?: string
   /** Opens the drawer from outside and sends this question. A new id triggers a new send. */
   askRequest?: { id: number; question: string } | null
+  /** Corporate only: lets a reply's peer poll draft be handed to the Community ask form. */
+  peerHandoff?: { canSubmit: boolean; onAsk: (draft: PeerQuestionDraft) => void } | null
+}
+
+const PEER_BLOCKED_LINE = "You already have a live question in the Community. You can ask another when it closes."
+const PARTNER_DISCLAIMER =
+  "CBIQ partners are providers who are members of CBIQ. This is an introduction, not a recommendation."
+const PARTNER_CONSENT =
+  "I agree to CBIQ contacting me about this request. My details are not shared with any partner until I have confirmed the introduction."
+const PARTNER_MESSAGES = {
+  success:
+    "Thank you. A member of the CBIQ team will be in touch within two working days. If we have a CBIQ partner in this area, we will introduce you.",
+  already: "You already have an open request for this area. We will be in touch.",
+  daily_limit: "You have reached the limit for today. Please try again tomorrow.",
+  error: "Something went wrong. Please try again or email crossborderiq@gemevents.co.",
+} as const
+
+type PartnerForm = {
+  messageId: string
+  area: PartnerServiceArea
+  note: string
+  agreed: boolean
+  sending: boolean
 }
 
 const CANT_HELP_PATTERN =
@@ -57,6 +90,7 @@ type ChatMessage = {
   content: string
   status: "streaming" | "done" | "error"
   retryable?: boolean
+  signals?: AskSignals
 }
 
 type HistoryTurn = { role: "user" | "assistant"; content: string }
@@ -112,6 +146,162 @@ function BetaTag() {
   )
 }
 
+const SOLID_BUTTON =
+  "inline-flex items-center justify-center rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-brand-navy-3 transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:cursor-not-allowed disabled:opacity-40"
+const OUTLINE_BUTTON =
+  "inline-flex items-center justify-center rounded-lg border border-primary px-3 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+const DRAWER_FIELD =
+  "w-full rounded-lg border border-slate-700/60 bg-brand-navy-3/80 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-primary/50 focus:outline-none disabled:opacity-60"
+
+function ReplyActions({
+  messageId,
+  signals,
+  peerHandoff,
+  onPeers,
+  partnerForm,
+  partnerOutcome,
+  onOpenPartner,
+  onChangePartner,
+  onSubmitPartner,
+}: {
+  messageId: string
+  signals: AskSignals
+  peerHandoff: AskCbiqProps["peerHandoff"]
+  onPeers: (draft: PeerQuestionDraft) => void
+  partnerForm: PartnerForm | null
+  partnerOutcome: string | null
+  onOpenPartner: (messageId: string, area: PartnerServiceArea) => void
+  onChangePartner: (form: PartnerForm | null) => void
+  onSubmitPartner: () => void
+}) {
+  const peer = peerHandoff ? signals.peerQuestion : undefined
+  const partner = signals.partnerIntro
+  if (!peer && !partner) return null
+  const blockedId = `ask-cbiq-peer-blocked-${messageId}`
+  const disclaimerId = `ask-cbiq-partner-note-${messageId}`
+
+  return (
+    <div className="mt-4 flex flex-col gap-3 border-t border-slate-700/60 pt-4">
+      {!partnerForm && !partnerOutcome && (
+        <div className="flex flex-wrap gap-2">
+          {peer && (
+            <button
+              type="button"
+              onClick={() => onPeers(peer)}
+              disabled={!peerHandoff?.canSubmit}
+              aria-describedby={peerHandoff?.canSubmit ? undefined : blockedId}
+              className={SOLID_BUTTON}
+            >
+              Ask your peers this
+            </button>
+          )}
+          {partner && (
+            <button
+              type="button"
+              onClick={() => onOpenPartner(messageId, partner.serviceArea)}
+              aria-describedby={disclaimerId}
+              className={OUTLINE_BUTTON}
+            >
+              Introduce me to a CBIQ partner
+            </button>
+          )}
+        </div>
+      )}
+      {peer && !peerHandoff?.canSubmit && !partnerForm && !partnerOutcome && (
+        <p id={blockedId} className="text-xs leading-relaxed text-slate-400 text-pretty">
+          {PEER_BLOCKED_LINE}
+        </p>
+      )}
+      {partner && !partnerForm && !partnerOutcome && (
+        <p id={disclaimerId} className="text-xs leading-relaxed text-slate-500 text-pretty">
+          {PARTNER_DISCLAIMER}
+        </p>
+      )}
+
+      {partnerOutcome && (
+        <p role="status" className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-2.5 text-sm text-slate-200">
+          {partnerOutcome}
+        </p>
+      )}
+
+      {partnerForm && (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            onSubmitPartner()
+          }}
+        >
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor={`partner-area-${messageId}`} className="text-xs font-medium text-slate-200">
+              Service area
+            </label>
+            <select
+              id={`partner-area-${messageId}`}
+              value={partnerForm.area}
+              disabled={partnerForm.sending}
+              onChange={(e) => {
+                if (isPartnerServiceArea(e.target.value)) onChangePartner({ ...partnerForm, area: e.target.value })
+              }}
+              className={DRAWER_FIELD}
+            >
+              {PARTNER_SERVICE_AREAS.map((area) => (
+                <option key={area} value={area}>
+                  {area}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <label htmlFor={`partner-note-${messageId}`} className="text-xs font-medium text-slate-200">
+                What are you looking for?
+              </label>
+              <span className="text-xs tabular-nums text-slate-500">
+                {partnerForm.note.length}/{PARTNER_NOTE_MAX}
+              </span>
+            </div>
+            <textarea
+              id={`partner-note-${messageId}`}
+              value={partnerForm.note}
+              maxLength={PARTNER_NOTE_MAX}
+              rows={3}
+              disabled={partnerForm.sending}
+              onChange={(e) => onChangePartner({ ...partnerForm, note: e.target.value })}
+              placeholder="Optional"
+              className={`${DRAWER_FIELD} resize-none`}
+            />
+          </div>
+          <label className="flex items-start gap-2 text-xs leading-relaxed text-slate-300">
+            <input
+              type="checkbox"
+              required
+              checked={partnerForm.agreed}
+              disabled={partnerForm.sending}
+              onChange={(e) => onChangePartner({ ...partnerForm, agreed: e.target.checked })}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+            />
+            <span>{PARTNER_CONSENT}</span>
+          </label>
+          <div className="flex items-center gap-4">
+            <button type="submit" disabled={!partnerForm.agreed || partnerForm.sending} className={SOLID_BUTTON}>
+              {partnerForm.sending ? "Sending…" : "Request introduction"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangePartner(null)}
+              disabled={partnerForm.sending}
+              className="text-sm text-slate-400 underline-offset-2 hover:text-slate-200 hover:underline disabled:opacity-50"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  )
+}
+
 export function AskCbiq({
   starterQuestions = VENDOR_STARTER_QUESTIONS,
   forbiddenMessage = MEMBERS_ONLY_MESSAGE,
@@ -119,7 +309,10 @@ export function AskCbiq({
   customAnalysis = false,
   initialQuestion,
   askRequest,
+  peerHandoff = null,
 }: AskCbiqProps = {}) {
+  const [partnerForm, setPartnerForm] = useState<PartnerForm | null>(null)
+  const [partnerOutcome, setPartnerOutcome] = useState<Record<string, string>>({})
   const [open, setOpen] = useState(Boolean(initialQuestion))
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState(locked ? "" : (initialQuestion ?? ""))
@@ -178,6 +371,41 @@ export function AskCbiq({
     }
   }
 
+  const openPartnerForm = (messageId: string, area: PartnerServiceArea) => {
+    setPartnerForm({ messageId, area, note: "", agreed: false, sending: false })
+  }
+
+  const submitPartnerForm = async () => {
+    if (!partnerForm || !partnerForm.agreed || partnerForm.sending) return
+    const index = messages.findIndex((m) => m.id === partnerForm.messageId)
+    const question = index > 0 && messages[index - 1]?.role === "user" ? messages[index - 1].content : ""
+    setPartnerForm({ ...partnerForm, sending: true })
+    let outcome: string = PARTNER_MESSAGES.error
+    try {
+      const res = await fetch("/api/partner-intro", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ serviceArea: partnerForm.area, note: partnerForm.note.trim(), question }),
+      })
+      const body = (await res.json().catch(() => null)) as
+        | { ok: true; already_requested?: boolean }
+        | { ok: false; error?: string }
+        | null
+      if (body?.ok) outcome = body.already_requested ? PARTNER_MESSAGES.already : PARTNER_MESSAGES.success
+      else if (body?.error === "daily_limit") outcome = PARTNER_MESSAGES.daily_limit
+    } catch {
+      outcome = PARTNER_MESSAGES.error
+    }
+    setPartnerOutcome((prev) => ({ ...prev, [partnerForm.messageId]: outcome }))
+    setPartnerForm(null)
+  }
+
+  const handOffToPeers = (draft: PeerQuestionDraft) => {
+    if (!peerHandoff?.canSubmit) return
+    setOpen(false)
+    peerHandoff.onAsk(draft)
+  }
+
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ block: "end" })
   }, [messages])
@@ -230,13 +458,25 @@ export function AskCbiq({
         if (!res.body) throw new Error("Empty response")
         const reader = res.body.getReader()
         const decoder = new TextDecoder()
+        let raw = ""
         for (;;) {
           const { done, value } = await reader.read()
           if (done) break
           const chunk = decoder.decode(value, { stream: true })
-          if (chunk) updateMessage(assistantMsg.id, (m) => ({ content: m.content + chunk }))
+          if (!chunk) continue
+          raw += chunk
+          updateMessage(assistantMsg.id, { content: raw.split(SIGNALS_SEPARATOR)[0] })
         }
-        updateMessage(assistantMsg.id, { status: "done" })
+        const separatorAt = raw.indexOf(SIGNALS_SEPARATOR)
+        let signals: AskSignals | undefined
+        if (separatorAt >= 0) {
+          try {
+            signals = validateSignals(JSON.parse(raw.slice(separatorAt + 1))) ?? undefined
+          } catch {
+            signals = undefined
+          }
+        }
+        updateMessage(assistantMsg.id, { status: "done", signals })
       } catch (err) {
         if (controller.signal.aborted) return
         updateMessage(assistantMsg.id, { content: NETWORK_ERROR_MESSAGE, status: "error", retryable: true })
@@ -373,6 +613,19 @@ export function AskCbiq({
                           <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
                             {m.content}
                           </ReactMarkdown>
+                        )}
+                        {m.status === "done" && !locked && m.signals && (
+                          <ReplyActions
+                            messageId={m.id}
+                            signals={m.signals}
+                            peerHandoff={peerHandoff}
+                            onPeers={handOffToPeers}
+                            partnerForm={partnerForm?.messageId === m.id ? partnerForm : null}
+                            partnerOutcome={partnerOutcome[m.id] ?? null}
+                            onOpenPartner={openPartnerForm}
+                            onChangePartner={setPartnerForm}
+                            onSubmitPartner={() => void submitPartnerForm()}
+                          />
                         )}
                         {showCustomAnalysis && m.status === "done" && CANT_HELP_PATTERN.test(m.content) && (
                           <button

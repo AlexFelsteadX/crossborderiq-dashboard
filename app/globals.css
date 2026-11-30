@@ -6,6 +6,7 @@
 :root {
   /* Brand tokens — single source of truth */
   --brand-navy: #0a1628;        /* page background */
+  --brand-navy-1: #13293a;      /* raised panel, one step above cards */
   --brand-navy-2: #0d1f2d;      /* card gradient top */
   --brand-navy-3: #091520;      /* card gradient bottom */
   --brand-teal: #14b8a6;        /* bright accent */
@@ -44,6 +45,7 @@
 .dark {
   /* Brand tokens — mirrored */
   --brand-navy: #0a1628;
+  --brand-navy-1: #13293a;
   --brand-navy-2: #0d1f2d;
   --brand-navy-3: #091520;
   --brand-teal: #14b8a6;
@@ -81,6 +83,7 @@
   --font-sans: 'Geist', 'Geist Fallback', system-ui, sans-serif;
   --font-mono: 'Geist Mono', 'Geist Mono Fallback', monospace;
   --color-brand-navy: var(--brand-navy);
+  --color-brand-navy-1: var(--brand-navy-1);
   --color-brand-navy-2: var(--brand-navy-2);
   --color-brand-navy-3: var(--brand-navy-3);
   --color-brand-teal: var(--brand-teal);

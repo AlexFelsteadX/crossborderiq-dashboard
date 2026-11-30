@@ -228,7 +228,7 @@ function WeeklyQuestion({
   return (
     <section
       aria-labelledby="overview-week-label"
-      className="relative flex flex-col overflow-hidden rounded-xl bg-brand-navy-2 p-6"
+      className="relative flex flex-col overflow-hidden rounded-xl bg-brand-navy-1 p-6"
     >
       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-brand-teal" />
       <p id="overview-week-label" className={cn(TEXT_SM, MUTED)}>
@@ -314,7 +314,7 @@ function WeeklyQuestion({
   )
 }
 
-function AskPeersStrip({ onSelectTab }: { onSelectTab: (tab: OverviewTarget) => void }) {
+function AskPeersStrip({ onCompose }: { onCompose: () => void }) {
   return (
     <section
       aria-labelledby="overview-peers-title"
@@ -330,7 +330,7 @@ function AskPeersStrip({ onSelectTab }: { onSelectTab: (tab: OverviewTarget) => 
       </div>
       <button
         type="button"
-        onClick={() => onSelectTab("community")}
+        onClick={onCompose}
         className={cn(
           TEXT_SM,
           "h-10 w-full shrink-0 rounded-md bg-brand-teal px-4 font-semibold text-brand-navy transition-colors hover:bg-brand-teal/90 sm:w-auto",
@@ -380,7 +380,7 @@ function LeadersAsking({ items, onSelectTab }: { items: PulseLive[]; onSelectTab
   )
 }
 
-const PANEL = "flex flex-1 flex-col rounded-xl bg-brand-navy-2 p-6"
+const PANEL = "flex flex-1 flex-col rounded-xl bg-brand-navy-1 p-6"
 
 const PILLAR_STATEMENTS: Record<(typeof COMPONENTS)[number]["key"], string> = {
   strategy: "A clearly defined mobility strategy",
@@ -458,7 +458,7 @@ function ScoreCard({
   }, null)
 
   return (
-    <section aria-labelledby="overview-score-title" className="flex flex-col rounded-xl bg-brand-navy-2 p-6">
+    <section aria-labelledby="overview-score-title" className="flex flex-col rounded-xl bg-brand-navy-1 p-6">
       <p id="overview-score-title" className={cn(TEXT_SM, MUTED)}>
         Your Global Mobility maturity score
       </p>
@@ -545,6 +545,7 @@ export function OverviewPanel({
   surveyCompleted,
   onAsk,
   onSelectTab,
+  onCompose,
 }: {
   board: PulseBoard | null | undefined
   communityAvailable: boolean
@@ -555,6 +556,7 @@ export function OverviewPanel({
   surveyCompleted: boolean
   onAsk: (question: string) => void
   onSelectTab: (tab: OverviewTarget) => void
+  onCompose: () => void
 }) {
   // Keeps the question just answered on screen after the board refreshes,
   // instead of jumping to the next unanswered one.
@@ -577,7 +579,9 @@ export function OverviewPanel({
   return (
     <div className="flex flex-col gap-8 lg:flex-row lg:items-stretch">
       <div className="flex min-w-0 flex-col gap-6 lg:w-[60%]">
-        <AskBox onAsk={onAsk} />
+        <div className="mb-2">
+          <AskBox onAsk={onAsk} />
+        </div>
         <WeeklyQuestion
           key={featured?.id ?? "none"}
           live={featured}
@@ -585,7 +589,7 @@ export function OverviewPanel({
           communityAvailable={communityAvailable}
           onSelectTab={onSelectTab}
         />
-        <AskPeersStrip onSelectTab={onSelectTab} />
+        <AskPeersStrip onCompose={onCompose} />
         <LeadersAsking items={others} onSelectTab={onSelectTab} />
       </div>
       <div className="flex min-w-0 flex-col lg:flex-1">

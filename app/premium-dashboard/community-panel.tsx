@@ -1,12 +1,11 @@
 "use client"
 
-import { useState, type FormEvent, type ReactNode } from "react"
-import Link from "next/link"
-import { Loader2, Lock, Plus, X } from "lucide-react"
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { Loader2, Plus, X } from "lucide-react"
 import type { KeyedMutator } from "swr"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { Button } from "@/components/ui/button"
-import { UNLOCK_HREF } from "@/components/dashboard/locked-panel"
+import type { PeerQuestionDraft } from "@/lib/ask-cbiq-signals"
 import { PremiumInfo } from "@/components/dashboard/premium-info"
 import { PremiumBar, PremiumChip, premiumOptionClass } from "@/components/dashboard/premium-ui"
 import type { PremiumExplainerId } from "@/lib/premium-explainers"
@@ -39,6 +38,8 @@ export interface PulseBoard {
   can_submit: boolean
   tier?: "free" | "premium" | null
 }
+
+export type ComposeRequest = { id: number; draft?: PeerQuestionDraft }
 
 const HERO_CARD = "rounded-xl border border-primary/20 bg-brand-navy-2/70 p-6 md:p-8 shadow-sm"
 const LIST_CARD = "rounded-xl border border-slate-700/50 bg-brand-navy-2/40"
@@ -135,29 +136,6 @@ function CommunitySection({
   )
 }
 
-const ASK_LOCKED =
-  "Asking the room is for members. Answer any question below free; to ask your own, attend a GME event, complete the survey, or become a member."
-
-function AskLocked() {
-  return (
-    <div className="flex flex-col gap-4 rounded-xl border border-primary/30 bg-brand-navy-2/70 p-5 sm:flex-row sm:items-center sm:justify-between">
-      <p className="flex max-w-2xl items-start gap-2 text-sm leading-relaxed text-slate-300">
-        <Lock className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-        <span>
-          <span className="sr-only">Locked. </span>
-          {ASK_LOCKED}
-        </span>
-      </p>
-      <Link
-        href={UNLOCK_HREF}
-        className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-brand-navy transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 sm:self-auto"
-      >
-        <Lock className="h-4 w-4" aria-hidden="true" />
-        Unlock full access
-      </Link>
-    </div>
-  )
-}
 
 function StepsBand() {
   return (
@@ -324,16 +302,40 @@ function optionsProblem(options: string[]): boolean {
   return new Set(options.map((o) => o.toLowerCase())).size !== options.length
 }
 
+function isQuickOptions(options: string[]) {
+  return (
+    options.length === QUICK_OPTIONS.length &&
+    options.every((o, i) => o.trim().toLowerCase() === QUICK_OPTIONS[i].toLowerCase())
+  )
+}
+
 function AskCard({
   canSubmit,
   onSubmit,
+  draft,
+  focusOnMount,
 }: {
   canSubmit: boolean
   onSubmit: (q: string, options: string[]) => Promise<string | null>
+  draft: PeerQuestionDraft | null
+  focusOnMount: boolean
 }) {
-  const [text, setText] = useState("")
-  const [format, setFormat] = useState<AnswerFormat>("quick")
-  const [custom, setCustom] = useState<string[]>(["", ""])
+  const draftIsQuick = !draft || isQuickOptions(draft.options)
+  const [text, setText] = useState(draft?.question.slice(0, MAX_LEN) ?? "")
+  const [format, setFormat] = useState<AnswerFormat>(draftIsQuick ? "quick" : "custom")
+  const [custom, setCustom] = useState<string[]>(
+    draft && !draftIsQuick
+      ? draft.options.slice(0, MAX_OPTIONS).map((o) => o.slice(0, OPTION_MAX))
+      : ["", ""],
+  )
+  const cardRef = useRef<HTMLDivElement>(null)
+  const questionRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    if (!focusOnMount) return
+    cardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+    questionRef.current?.focus({ preventScroll: true })
+  }, [focusOnMount])
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
@@ -376,7 +378,7 @@ function AskCard({
   const blocked = !canSubmit || error === "one_live_question"
 
   return (
-    <div className={HERO_CARD}>
+    <div ref={cardRef} className={cn(HERO_CARD, "scroll-mt-24")}>
       <p className="text-sm leading-relaxed text-slate-300">
         Post the question you wish you could ask the room. It goes live to members straight away, credited only as
         &lsquo;a member&rsquo;.
@@ -402,6 +404,7 @@ function AskCard({
               Your question
             </label>
             <textarea
+              ref={questionRef}
               id="pulse-question"
               value={text}
               onChange={(e) => {
@@ -589,10 +592,13 @@ export function CommunityPanel({
   board,
   supabase,
   mutate,
+  compose = null,
 }: {
   board: PulseBoard
   supabase: SupabaseClient
   mutate: KeyedMutator<PulseBoard | null>
+  /** Set when the member arrives to ask: focuses the ask form and, with a draft, prefills it. */
+  compose?: ComposeRequest | null
 }) {
   const live: PulseLive[] = Array.isArray(board.live) ? board.live : []
 
@@ -616,7 +622,13 @@ export function CommunityPanel({
     <div className="flex flex-col gap-14">
       <CommunitySection id="pulse-ask-title" title="Ask your peers" info="communityAsk">
         <StepsBand />
-        {board.tier === "free" ? <AskLocked /> : <AskCard canSubmit={board.can_submit} onSubmit={submit} />}
+        <AskCard
+          key={compose?.id ?? 0}
+          canSubmit={board.can_submit}
+          onSubmit={submit}
+          draft={compose?.draft ?? null}
+          focusOnMount={Boolean(compose)}
+        />
       </CommunitySection>
       <LiveFeed items={live} onAnswer={answer} />
       <Archive items={board.archive ?? []} />

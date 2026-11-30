@@ -40,7 +40,8 @@ import { DashboardTabBar } from "@/components/dashboard/dashboard-tab-bar"
 import { AskCbiq, CORPORATE_STARTER_QUESTIONS } from "@/components/dashboard/ask-cbiq"
 import { GapAnalysisPanel } from "./gap-analysis-panel"
 import { YourScorePanel, type ExploreTarget, type MySummary } from "./your-score-panel"
-import { CommunityPanel, type PulseBoard } from "./community-panel"
+import { CommunityPanel, type ComposeRequest, type PulseBoard } from "./community-panel"
+import type { PeerQuestionDraft } from "@/lib/ask-cbiq-signals"
 import { OverviewPanel } from "./overview-panel"
 
 type DashboardTab = "overview" | "score" | "trends" | "explore" | "community"
@@ -2119,6 +2120,30 @@ export function PremiumDashboardClient({
     if (activeTab === "community" && communityResolved && !communityAvailable) selectTab(defaultTab)
   }, [activeTab, communityResolved, communityAvailable, selectTab, defaultTab])
 
+  // Opening Community with the ask form ready: from Ask CBIQ (with a draft), the Overview
+  // strip, or an emailed ?tab=community&compose=1 link.
+  const [compose, setCompose] = useState<ComposeRequest | null>(null)
+  const openCompose = useCallback(
+    (draft?: PeerQuestionDraft) => {
+      setCompose((prev) => ({ id: (prev?.id ?? 0) + 1, draft }))
+      selectTab("community")
+    },
+    [selectTab],
+  )
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get("tab") === "community" && params.get("compose") === "1") {
+      setCompose({ id: 1 })
+      const url = new URL(window.location.href)
+      url.searchParams.delete("compose")
+      window.history.replaceState(null, "", url.toString())
+    }
+  }, [])
+  const peerHandoff = useMemo(
+    () => (communityAvailable ? { canSubmit: pulseBoard?.can_submit === true, onAsk: openCompose } : null),
+    [communityAvailable, pulseBoard?.can_submit, openCompose],
+  )
+
   const askCbiqRef = useRef<HTMLDivElement | null>(null)
   const exploreTargets: ExploreTarget[] = [
     "trends",
@@ -2494,6 +2519,7 @@ export function PremiumDashboardClient({
                 customAnalysis
                 initialQuestion={searchParams.get("ask")?.slice(0, 500) || undefined}
                 askRequest={askRequest}
+                peerHandoff={peerHandoff}
               />
             </div>
           </div>
@@ -2512,6 +2538,7 @@ export function PremiumDashboardClient({
               surveyCompleted={surveyCompleted}
               onAsk={askFromOverview}
               onSelectTab={selectTab}
+              onCompose={() => openCompose()}
             />
           </div>
         )}
@@ -2533,7 +2560,7 @@ export function PremiumDashboardClient({
 
         {showCommunity && pulseBoard && (
           <div role="tabpanel" aria-labelledby="dashboard-tab-community">
-            <CommunityPanel board={pulseBoard} supabase={supabase} mutate={mutatePulseBoard} />
+            <CommunityPanel board={pulseBoard} supabase={supabase} mutate={mutatePulseBoard} compose={compose} />
           </div>
         )}
 
