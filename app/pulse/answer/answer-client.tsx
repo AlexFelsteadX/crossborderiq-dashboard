@@ -106,7 +106,7 @@ function AnswerSummary({ result }: { result: AnswerResult }) {
         </div>
       ) : (
         <p className="mt-6 rounded-lg border border-slate-700/50 bg-brand-navy/40 p-4 text-sm leading-relaxed text-slate-300">
-          {count} answers so far. Results appear once 10 members have answered. We will email you when they are in.
+          {count} {count === 1 ? "answer" : "answers"} so far. Results appear once 10 leaders have answered. We will email you when they are in.
         </p>
       )}
 

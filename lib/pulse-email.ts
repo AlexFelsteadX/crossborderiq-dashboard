@@ -3,8 +3,21 @@ import { sendEmailBatch, type BatchEmail } from "@/lib/email"
 import { answerLink, unsubscribeLink } from "@/lib/pulse-links"
 import type { PulseQuestionRow } from "@/lib/pulse-server"
 
+const APP = process.env.NEXT_PUBLIC_APP_URL ?? "https://www.cbiq.ai"
 const CBIQ_LOGO = "https://www.cbiq.ai/cbiq-lockup-transparent.png"
-const SUBJECT = "One question from your peers this week"
+// Quoted because the display name contains parentheses (RFC 5322).
+const PULSE_FROM = '"CBIQ from Global Mobility Executive (GME)" <crossborderiq@gemevents.co>'
+const SUBJECT = "A quick question from a fellow Global Mobility leader"
+const PREVIEW_TEXT = "One click to answer. See how your peers responded."
+const ASK_URL = `${APP}/login?next=${encodeURIComponent("/premium-dashboard?tab=community")}`
+
+const FONT = "Arial,Helvetica,sans-serif"
+const TEXT = "#1f2937"
+const MUTED = "#6b7280"
+const TEAL = "#16b8a6"
+const TEAL_DARK = "#0f766e"
+const NAVY = "#0a1628"
+const PAGE_BG = "#f4f6f8"
 
 function escapeHtml(value: string): string {
   return value
@@ -15,35 +28,109 @@ function escapeHtml(value: string): string {
     .replace(/'/g, "&#39;")
 }
 
+function answerButton(href: string, label: string): string {
+  return `
+<tr>
+  <td align="center" bgcolor="${TEAL}" style="background-color:${TEAL};border-radius:6px;padding:0;">
+    <a href="${href}" target="_blank" style="display:block;padding:14px 20px;font-family:${FONT};font-size:16px;font-weight:bold;line-height:1.3;color:#ffffff;text-decoration:none;text-align:center;border-radius:6px;">${escapeHtml(label)}</a>
+  </td>
+</tr>`
+}
+
+const SPACER_ROW = `<tr><td height="10" style="height:10px;font-size:10px;line-height:10px;">&nbsp;</td></tr>`
+
 export function buildPulseEmail(question: PulseQuestionRow, email: string): BatchEmail {
   const unsubUrl = unsubscribeLink(email)
   const askedBy = question.submitter_industry
     ? `Asked by a Global Mobility leader in ${escapeHtml(question.submitter_industry)}`
     : "Asked by a Global Mobility leader"
 
-  const buttons = question.options
-    .map(
-      (option, index) =>
-        `<a href="${answerLink(question.id, email, index)}" style="display:block;background-color:#16b8a6;color:#ffffff;text-decoration:none;padding:14px 20px;border-radius:6px;font-size:16px;font-weight:bold;text-align:center;margin:0 0 10px;">${escapeHtml(option)}</a>`,
-    )
-    .join("")
+  const buttonRows = question.options
+    .map((option, index) => answerButton(answerLink(question.id, email, index), option))
+    .join(SPACER_ROW)
 
-  const html = `
-<div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;color:#0a1628;">
-  <div style="background-color:#0a1628;padding:22px 32px;border-radius:8px 8px 0 0;">
-    <img src="${CBIQ_LOGO}" alt="CBIQ" height="28" style="display:block;border:0;height:28px;" />
-  </div>
-  <div style="padding:32px;border:1px solid #e5e7eb;border-top:none;border-radius:0 0 8px 8px;">
-    <h1 style="font-size:14px;letter-spacing:0.08em;text-transform:uppercase;color:#0f766e;margin:0 0 8px;">This week's question</h1>
-    <p style="font-size:13px;color:#6b7280;margin:0 0 16px;">${askedBy}</p>
-    <p style="font-size:22px;line-height:1.4;font-weight:bold;margin:0 0 24px;">${escapeHtml(question.question)}</p>
-    ${buttons}
-    <p style="font-size:14px;line-height:1.6;color:#374151;margin:20px 0 0;">One click records your answer and shows you how your peers answered. Answers are anonymous. Results appear once 10 members have answered.</p>
-    <p style="font-size:12px;line-height:1.6;color:#6b7280;margin:32px 0 0;border-top:1px solid #e5e7eb;padding-top:16px;">You are receiving this because you are a CBIQ member. <a href="${unsubUrl}" style="color:#6b7280;text-decoration:underline;">Unsubscribe</a></p>
-  </div>
-</div>`.trim()
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${SUBJECT}</title>
+</head>
+<body style="margin:0;padding:0;background-color:${PAGE_BG};">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${PAGE_BG};">${PREVIEW_TEXT}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAGE_BG}" style="background-color:${PAGE_BG};">
+  <tr>
+    <td align="center" style="padding:24px 12px;">
+      <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
+        <tr>
+          <td bgcolor="${NAVY}" style="background-color:${NAVY};padding:22px 32px;">
+            <img src="${CBIQ_LOGO}" alt="CBIQ" height="28" style="display:block;border:0;height:28px;" />
+          </td>
+        </tr>
+        <tr>
+          <td bgcolor="#ffffff" style="background-color:#ffffff;padding:32px;font-family:${FONT};font-size:16px;line-height:1.5;color:${TEXT};">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="padding:0 0 12px;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:bold;color:${NAVY};">One question. One click.</td>
+              </tr>
+              <tr>
+                <td style="padding:0 0 24px;font-family:${FONT};font-size:16px;line-height:1.5;color:${TEXT};">CBIQ is the benchmark and peer community from the team behind Global Mobility Executive (GME). Each week, one member puts a question to fellow Global Mobility leaders. Answer with a single click below and see how your peers responded.</td>
+              </tr>
+              <tr>
+                <td bgcolor="${PAGE_BG}" style="background-color:${PAGE_BG};padding:20px;border-radius:6px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td style="padding:0 0 6px;font-family:${FONT};font-size:12px;line-height:1.4;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:${TEAL_DARK};">THIS WEEK&#39;S QUESTION</td>
+                    </tr>
+                    <tr>
+                      <td style="padding:0 0 12px;font-family:${FONT};font-size:13px;line-height:1.4;color:${MUTED};">${askedBy}</td>
+                    </tr>
+                    <tr>
+                      <td style="font-family:${FONT};font-size:20px;line-height:1.4;font-weight:bold;color:${NAVY};">${escapeHtml(question.question)}</td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:24px 0 12px;font-family:${FONT};font-size:16px;line-height:1.5;font-weight:bold;color:${TEXT};">Choose your answer:</td>
+              </tr>
+              <tr>
+                <td>
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    ${buttonRows}
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:20px 0 0;font-family:${FONT};font-size:14px;line-height:1.5;color:${MUTED};">Your answer is anonymous. No names or companies are ever shown. Results appear once 10 leaders have answered.</td>
+              </tr>
+              <tr>
+                <td style="padding:28px 0 0;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    <tr><td height="1" bgcolor="#e5e7eb" style="height:1px;background-color:#e5e7eb;font-size:1px;line-height:1px;">&nbsp;</td></tr>
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:24px 0 0;font-family:${FONT};font-size:16px;line-height:1.5;color:${TEXT};"><strong>Have a question of your own?</strong> Ask the community and get answers from your peers. <a href="${ASK_URL}" target="_blank" style="color:${TEAL_DARK};font-weight:bold;text-decoration:underline;">Ask a question</a></td>
+              </tr>
+              <tr>
+                <td style="padding:32px 0 0;font-family:${FONT};font-size:12px;line-height:1.5;color:${MUTED};">You are receiving this because you are a CBIQ member. CBIQ is brought to you by the team behind Global Mobility Executive (GME). <a href="${unsubUrl}" target="_blank" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a></td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td>
+  </tr>
+</table>
+</body>
+</html>`
 
   return {
+    from: PULSE_FROM,
     to: email,
     subject: SUBJECT,
     html,
