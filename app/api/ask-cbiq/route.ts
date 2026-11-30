@@ -11,9 +11,13 @@ import {
   PEER_OPTIONS_MIN,
   PEER_QUESTION_MAX,
   PEER_QUESTION_MIN,
+  PROVIDER_PHRASES,
   SIGNALS_SEPARATOR,
+  isPartnerServiceArea,
+  providerListSentence,
   validateSignals,
   type AskSignals,
+  type PartnerServiceArea,
 } from "@/lib/ask-cbiq-signals"
 import { isVendorEmail } from "@/lib/vendor-domains"
 
@@ -62,7 +66,7 @@ You have no knowledge of any vendor-facing products, RFP activity, buying intent
 You have no access to community discussions or member questions, and you never reference them.
 If a question is outside the benchmark (legal or tax guidance, information about named companies), say it is outside the dataset and steer back to what the data can answer.
 Style: US English. No em dashes. “Global Mobility” capitalized. Be direct and concise; lead with the number, then one line of context. When the user’s own figure differs notably from their peer group, say so plainly and constructively. Offer one natural follow-up cut (by region, industry, or size) when useful.
-Every benchmark question can be cut by company size (p_size), industry (p_industry) and region (p_region), alone or combined, in a single get_breakdown call. This includes the outsourcing questions. Never say a question cannot be cut by one of these.
+Every benchmark question can be cut by company size (p_size), industry (p_industry) and region (p_region), alone or combined, in a single get_breakdown call. This includes the outsourcing questions. Never say the benchmark or a question cannot be segmented, cut, split or broken down by company size, industry or region. When the user asks about their own size, industry or region and the member facts list it as unknown, say so in those terms, for example “I do not have your company size on record, so here is the whole market.”
 If you are unsure which question in the dataset matches the user’s intent, call get_question_catalog first.
 When the benchmark does not collect data that answers the question, say so in one or two plain sentences. Do not pad the reply with unrelated figures or alternatives, and do not suggest a custom analysis.
 When the user asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor or supplier for a Global Mobility service, never recommend, rank or name any provider, and never name any CBIQ partner or member. First give any relevant benchmark data that exists, with its base (for example how many peers outsource that service).
@@ -71,7 +75,11 @@ When you cannot answer because the question is outside the dataset or the sample
 // Only added for corporate members who may receive the hand-off buttons.
 const SIGNAL_TOOL_RULES = `Hand-off tools. These record a button for the member and return nothing to use in your answer. Never mention them, the button, or that you called them.
 Whenever the benchmark does not collect data that answers the question, you must call offer_peer_question with a neutral peer poll version of the question. Never include company or vendor names in it. If the user asked which named provider is best, reframe it around the user’s own experience, for example how satisfied they are with their current provider.
-Whenever the user asks about choosing, finding, comparing, rating, switching or recommending a provider, you must call offer_partner_intro with exactly one service area, and add exactly one sentence to your answer: “CBIQ can also introduce you to a CBIQ partner in {service area} if that would help.”, with {service area} replaced by the service area you chose.
+Whenever the user asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor, supplier, firm or company for a Global Mobility service, you must call offer_partner_intro with exactly one service area, and add exactly one sentence to your answer: “CBIQ can also send you a list of {provider phrase} in our network if that would help.”, with {provider phrase} taken from this list for the service area you chose: ${Object.entries(
+  PROVIDER_PHRASES,
+)
+  .map(([area, phrase]) => `${area} = ${phrase}`)
+  .join("; ")}.
 Call these tools before you write your answer.`
 
 const OFFER_PEER_QUESTION_TOOL: Anthropic.Tool = {
@@ -102,7 +110,7 @@ const OFFER_PEER_QUESTION_TOOL: Anthropic.Tool = {
 const OFFER_PARTNER_INTRO_TOOL: Anthropic.Tool = {
   name: "offer_partner_intro",
   description:
-    "Required whenever the member asks about choosing, finding, comparing, rating, switching or recommending a provider. Records an offer to introduce them to a CBIQ partner in one service area.",
+    "Required whenever the member asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor, supplier, firm or company for a Global Mobility service. Records an offer to email them a list of member providers in one service area.",
   input_schema: {
     type: "object",
     properties: {
@@ -607,24 +615,112 @@ async function hasLinkedScore(supabase: Awaited<ReturnType<typeof createClient>>
 const dashless = (s: string) => s.replace(/\s*[\u2013\u2014]\s*/g, "-")
 
 // Same source as the dashboard's peer pre-fill (/api/gap-brief): the member's own survey response.
-async function memberFacts(supabase: SessionClient): Promise<string> {
+type SegmentDimension = "size" | "industry" | "region"
+
+async function memberFacts(supabase: SessionClient): Promise<{ text: string; unknown: SegmentDimension[] }> {
   let seg: { size_band?: string | null; industry_group?: string | null; region_group?: string | null } = {}
   const { data, error } = await supabase.rpc("get_my_workforce_response")
   if (!error && Array.isArray(data) && data[0]) seg = data[0]
-  const fact = (label: string, value: string | null | undefined, param: string, options: string[]) => {
+  const unknown: SegmentDimension[] = []
+  const fact = (
+    dim: SegmentDimension,
+    label: string,
+    value: string | null | undefined,
+    param: string,
+    options: string[],
+  ) => {
     const raw = typeof value === "string" ? value.trim() : ""
-    if (!raw) return `- Member ${label}: unknown`
+    if (!raw) {
+      unknown.push(dim)
+      return `- Member ${label}: unknown (not on record; the filter itself works for every question)`
+    }
     const match = options.find((o) => squash(o) === squash(raw))
+    if (!match) unknown.push(dim)
     return match
       ? `- Member ${label}: ${dashless(match)} (filter ${param}: "${match}")`
       : `- Member ${label}: ${dashless(raw)} (no matching filter value; use the whole market)`
   }
-  return [
+  const text = [
     "Member facts (from the member’s own survey response):",
-    fact("size band", seg.size_band, "p_size", SIZE_OPTIONS),
-    fact("industry group", seg.industry_group, "p_industry", INDUSTRY_OPTIONS),
-    fact("region", seg.region_group, "p_region", REGION_OPTIONS),
+    fact("size", "size band", seg.size_band, "p_size", SIZE_OPTIONS),
+    fact("industry", "industry group", seg.industry_group, "p_industry", INDUSTRY_OPTIONS),
+    fact("region", "region", seg.region_group, "p_region", REGION_OPTIONS),
   ].join("\n")
+  return { text, unknown }
+}
+
+const SEGMENT_WORDS: Record<SegmentDimension, string> = {
+  size: "company size",
+  industry: "industry",
+  region: "region",
+}
+
+const FALSE_SEGMENT_CLAIM =
+  /[^.\n]*\b(?:does not|doesn['’]t|do not|don['’]t|cannot|can['’]t|is not|isn['’]t|are not|aren['’]t|not)\s+(?:currently\s+)?(?:segment(?:ed)?|break(?:s)?\s+down|broken\s+down|cut|split|filter(?:ed)?|segmentable)\b[^.\n]*\b(?:size|headcount|industry|industries|sector|region|geograph\w*)\b[^.\n]*[.!]?\s*/gi
+
+/** Replaces a false "the benchmark can't cut by size" claim with the true reason: the member's segment is not on record. */
+function fixSegmentClaims(text: string, unknown: SegmentDimension[]): string {
+  if (!FALSE_SEGMENT_CLAIM.test(text)) return text
+  FALSE_SEGMENT_CLAIM.lastIndex = 0
+  const stripped = text
+    .replace(FALSE_SEGMENT_CLAIM, " ")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .trim()
+  if (unknown.length === 0) return stripped
+  const missing = unknown.map((d) => SEGMENT_WORDS[d])
+  const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(", ")} or ${missing[missing.length - 1]}`
+  const lead = `I do not have your ${list} on record, so here is the whole market.`
+  return stripped.includes("on record") ? stripped : `${lead}\n\n${stripped}`
+}
+
+const PROVIDER_SENTENCE =
+  /[ \t]*[^.\n]*\bCBIQ can also (?:send you a list of|introduce you to)\b[^.\n]*(?:\.|$)/gi
+
+/** Removes any provider offer sentence, then adds the one matching the attached service area. */
+function syncProviderSentence(text: string, area: PartnerServiceArea | undefined): string {
+  const cleaned = text.replace(PROVIDER_SENTENCE, "").replace(/\n{3,}/g, "\n\n").trim()
+  if (!area) return cleaned
+  return cleaned ? `${cleaned}\n\n${providerListSentence(area)}` : providerListSentence(area)
+}
+
+const CLASSIFY_PROVIDER_TOOL: Anthropic.Tool = {
+  name: "classify_provider_question",
+  description: "Record whether the question asks for help with a Global Mobility provider, and for which service area.",
+  input_schema: {
+    type: "object",
+    properties: {
+      serviceArea: {
+        type: "string",
+        enum: [...PARTNER_SERVICE_AREAS, "none"],
+        description: "The single closest service area, or none when it is not a provider question.",
+      },
+    },
+    required: ["serviceArea"],
+  },
+}
+
+// Safety net for corporate replies where the model skipped offer_partner_intro on a provider question.
+async function classifyProviderQuestion(
+  anthropic: Anthropic,
+  question: string,
+): Promise<{ area: PartnerServiceArea | null; tokensIn: number; tokensOut: number }> {
+  const res = await anthropic.messages.create({
+    model: MODEL,
+    max_tokens: 100,
+    system:
+      "Classify a Global Mobility leader's question. It is a provider question only when it asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor, supplier, firm or company for a Global Mobility service. Questions about benchmark figures, such as how many companies outsource a service, are not provider questions. Return the single closest service area, or none.",
+    tools: [CLASSIFY_PROVIDER_TOOL],
+    tool_choice: { type: "tool", name: CLASSIFY_PROVIDER_TOOL.name },
+    messages: [{ role: "user", content: question }],
+  })
+  const use = res.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use")
+  const area = (use?.input as { serviceArea?: unknown } | undefined)?.serviceArea
+  return {
+    area: isPartnerServiceArea(area) ? area : null,
+    tokensIn: res.usage.input_tokens,
+    tokensOut: res.usage.output_tokens,
+  }
 }
 
 /** Em and en dashes become ", " except inside number ranges, which keep a plain hyphen. */
@@ -726,11 +822,12 @@ export async function POST(request: Request) {
     tier === "premium" &&
     (await hasRecentSurveyCompletion({ id: user.id, email: user.email ?? "" })) &&
     !(await hasLinkedScore(supabase))
+  const facts = tier === "premium" ? await memberFacts(supabase) : null
   const system = [
     baseSystem,
     signalsAllowed ? SIGNAL_TOOL_RULES : null,
     resultsPending ? RESULTS_PENDING_RULE : null,
-    tier === "premium" ? await memberFacts(supabase) : null,
+    facts?.text ?? null,
   ]
     .filter(Boolean)
     .join("\n\n")
@@ -871,9 +968,28 @@ export async function POST(request: Request) {
 
       try {
         answer = sanitizeAnswer(finalText)
+        if (facts) answer = fixSegmentClaims(answer, facts.unknown)
+
+        // Provider safety net runs first; when it attaches a list offer, the peer safety net is skipped.
+        if (!failed && signalsAllowed && !signals.partnerIntro && answer) {
+          try {
+            const net = await classifyProviderQuestion(anthropic, question)
+            tokensIn += net.tokensIn
+            tokensOut += net.tokensOut
+            if (net.area) {
+              signals.partnerIntro = { serviceArea: net.area }
+              toolsCalled.push({ tool: "offer_partner_intro:safety_net", args: { serviceArea: net.area } })
+            }
+          } catch (err) {
+            console.error("[ask-cbiq] provider safety net failed:", err)
+          }
+        }
+        if (signalsAllowed && !failed) answer = syncProviderSentence(answer, signals.partnerIntro?.serviceArea)
+
         if (
           !failed &&
           signalsAllowed &&
+          !signals.partnerIntro &&
           !signals.peerQuestion &&
           answer &&
           NOT_COLLECTED_PATTERN.test(answer) &&
