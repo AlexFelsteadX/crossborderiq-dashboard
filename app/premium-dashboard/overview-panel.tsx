@@ -174,8 +174,29 @@ function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
   )
 }
 
-function answersSoFar(count: number) {
-  return `${count} ${count === 1 ? "answer" : "answers"} so far. Results appear once 10 leaders have answered.`
+const RESULTS_THRESHOLD = 10
+
+function AnswerProgress({ count }: { count: number }) {
+  const filled = Math.min(Math.max(count, 0), RESULTS_THRESHOLD)
+  const label = `${filled} of ${RESULTS_THRESHOLD} answers needed to reveal results`
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div role="img" aria-label={label} className="flex items-center gap-1.5">
+        {Array.from({ length: RESULTS_THRESHOLD }, (_, i) => (
+          <span
+            key={i}
+            className={cn(
+              "h-2.5 w-2.5 rounded-full",
+              i < filled ? "bg-brand-teal" : "border border-slate-500",
+            )}
+          />
+        ))}
+      </div>
+      <p aria-hidden="true" className={cn("text-xs leading-5 tabular-nums", MUTED)}>
+        {label}
+      </p>
+    </div>
+  )
 }
 
 function WeeklyQuestion({
@@ -205,7 +226,11 @@ function WeeklyQuestion({
   }
 
   return (
-    <section aria-labelledby="overview-week-label" className="flex flex-col">
+    <section
+      aria-labelledby="overview-week-label"
+      className="relative flex flex-col overflow-hidden rounded-xl bg-brand-navy-2 p-6"
+    >
+      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-brand-teal" />
       <p id="overview-week-label" className={cn(TEXT_SM, MUTED)}>
         {"This week's question"}
       </p>
@@ -236,9 +261,9 @@ function WeeklyQuestion({
                       className={cn(
                         TEXT_SM,
                         BODY,
-                        "flex min-h-10 items-center justify-between gap-2 rounded-lg border px-4 py-2 text-left transition-colors hover:border-brand-teal hover:text-brand-teal disabled:opacity-60",
+                        "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border px-4 py-2 text-left transition-colors hover:border-brand-teal hover:text-brand-teal disabled:opacity-60",
                         HAIRLINE,
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal/70",
+                        "focus-visible:border-brand-teal focus-visible:text-brand-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal/70",
                       )}
                     >
                       <span>{option}</span>
@@ -278,15 +303,42 @@ function WeeklyQuestion({
                     <p className={cn(TEXT_SM, MUTED, "mt-2 tabular-nums")}>Base: {live.answer_count} leaders</p>
                   </>
                 ) : (
-                  <p className={cn(TEXT_SM, BODY, "mt-2 tabular-nums")} role="status">
-                    {answersSoFar(live.answer_count)}
-                  </p>
+                  <AnswerProgress count={live.answer_count} />
                 )}
               </>
             )}
           </div>
         </>
       )}
+    </section>
+  )
+}
+
+function AskPeersStrip({ onSelectTab }: { onSelectTab: (tab: OverviewTarget) => void }) {
+  return (
+    <section
+      aria-labelledby="overview-peers-title"
+      className="flex flex-col gap-3 rounded-xl bg-brand-teal/[0.08] px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
+    >
+      <div className="min-w-0">
+        <h2 id="overview-peers-title" className={cn(TEXT_SM, BODY, "font-semibold")}>
+          Have a question for your peers?
+        </h2>
+        <p className={cn(TEXT_SM, MUTED, "text-pretty")}>
+          Ask the community and get answers from Global Mobility leaders.
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={() => onSelectTab("community")}
+        className={cn(
+          TEXT_SM,
+          "h-10 w-full shrink-0 rounded-md bg-brand-teal px-4 font-semibold text-brand-navy transition-colors hover:bg-brand-teal/90 sm:w-auto",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy",
+        )}
+      >
+        Ask a question
+      </button>
     </section>
   )
 }
@@ -526,7 +578,6 @@ export function OverviewPanel({
     <div className="flex flex-col gap-8 lg:flex-row lg:items-stretch">
       <div className="flex min-w-0 flex-col gap-6 lg:w-[60%]">
         <AskBox onAsk={onAsk} />
-        <hr className={HAIRLINE} />
         <WeeklyQuestion
           key={featured?.id ?? "none"}
           live={featured}
@@ -534,19 +585,7 @@ export function OverviewPanel({
           communityAvailable={communityAvailable}
           onSelectTab={onSelectTab}
         />
-        <hr className={HAIRLINE} />
-        <p className={cn(TEXT_SM, MUTED, "text-pretty")}>
-          <strong className={cn("font-semibold", BODY)}>Have a question for your peers?</strong> Ask the community
-          and get answers from Global Mobility leaders.{" "}
-          <button
-            type="button"
-            onClick={() => onSelectTab("community")}
-            className={cn(LINK, "inline-flex items-center gap-1 align-baseline font-semibold")}
-          >
-            Ask a question
-            <ArrowRight className="h-4 w-4 self-center" aria-hidden="true" />
-          </button>
-        </p>
+        <AskPeersStrip onSelectTab={onSelectTab} />
         <LeadersAsking items={others} onSelectTab={onSelectTab} />
       </div>
       <div className="flex min-w-0 flex-col lg:flex-1">
