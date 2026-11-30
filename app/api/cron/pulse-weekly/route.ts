@@ -1,5 +1,5 @@
 import { sendPulseEmails } from "@/lib/pulse-email"
-import { createPulseAdminClient, toOptions } from "@/lib/pulse-server"
+import { createPulseAdminClient, PULSE_QUESTION_COLUMNS, toPulseQuestionRow } from "@/lib/pulse-server"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -27,7 +27,7 @@ export async function GET(req: Request) {
 
   if (findError) {
     console.error("[v0] pulse-weekly lookup failed:", findError)
-    return Response.json({ ok: false, error: "lookup_failed" }, { status: 500 })
+    return Response.json({ ok: false, error: "db_error", detail: findError.message }, { status: 500 })
   }
   if (!candidate) {
     console.log("[v0] pulse-weekly: no question scheduled for", todayUtc)
@@ -40,12 +40,12 @@ export async function GET(req: Request) {
     .update({ email_sent_at: nowIso })
     .eq("id", candidate.id)
     .is("email_sent_at", null)
-    .select("id,question,options,submitter_industry")
+    .select(PULSE_QUESTION_COLUMNS)
     .maybeSingle()
 
   if (claimError) {
     console.error("[v0] pulse-weekly claim failed:", claimError)
-    return Response.json({ ok: false, error: "claim_failed" }, { status: 500 })
+    return Response.json({ ok: false, error: "db_error", detail: claimError.message }, { status: 500 })
   }
   if (!claimed) {
     return Response.json({ ok: true, question: candidate.id, sent: 0, failed: 0, note: "already_sent" })
@@ -63,15 +63,7 @@ export async function GET(req: Request) {
     .map((row) => (typeof row === "string" ? row : row.email))
     .filter((e): e is string => !!e)
 
-  const { sent, failed } = await sendPulseEmails(
-    {
-      id: claimed.id,
-      question: claimed.question,
-      options: toOptions(claimed.options),
-      submitter_industry: claimed.submitter_industry ?? null,
-    },
-    emails,
-  )
+  const { sent, failed } = await sendPulseEmails(toPulseQuestionRow(claimed), emails)
 
   console.log(`[v0] pulse-weekly question=${claimed.id} sent=${sent} failed=${failed}`)
   return Response.json({ ok: true, question: claimed.id, sent, failed })

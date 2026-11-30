@@ -27,20 +27,40 @@ export function toOptions(raw: unknown): string[] {
   return []
 }
 
-export async function getPulseQuestion(questionId: string): Promise<PulseQuestionRow | null> {
-  const admin = createPulseAdminClient()
-  const { data, error } = await admin
-    .from("pulse_questions")
-    .select("id,question,options,submitter_industry")
-    .eq("id", questionId)
-    .maybeSingle()
-  if (error || !data) return null
+export const PULSE_QUESTION_COLUMNS = "id,question_text,options,submitter_industry"
+
+export function toPulseQuestionRow(data: {
+  id: string
+  question_text: string
+  options: unknown
+  submitter_industry: string | null
+}): PulseQuestionRow {
   return {
     id: data.id,
-    question: data.question,
+    question: data.question_text,
     options: toOptions(data.options),
     submitter_industry: data.submitter_industry ?? null,
   }
+}
+
+export type PulseQuestionLookup =
+  | { question: PulseQuestionRow; error: null }
+  | { question: null; error: null }
+  | { question: null; error: string }
+
+export async function getPulseQuestion(questionId: string): Promise<PulseQuestionLookup> {
+  const admin = createPulseAdminClient()
+  const { data, error } = await admin
+    .from("pulse_questions")
+    .select(PULSE_QUESTION_COLUMNS)
+    .eq("id", questionId)
+    .maybeSingle()
+  if (error) {
+    console.error("[v0] pulse_questions lookup failed:", error)
+    return { question: null, error: error.message }
+  }
+  if (!data) return { question: null, error: null }
+  return { question: toPulseQuestionRow(data), error: null }
 }
 
 export function isUuid(value: string | null | undefined): value is string {
