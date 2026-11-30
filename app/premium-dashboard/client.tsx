@@ -41,10 +41,12 @@ import { AskCbiq, CORPORATE_STARTER_QUESTIONS } from "@/components/dashboard/ask
 import { GapAnalysisPanel } from "./gap-analysis-panel"
 import { YourScorePanel, type ExploreTarget, type MySummary } from "./your-score-panel"
 import { CommunityPanel, type PulseBoard } from "./community-panel"
+import { OverviewPanel } from "./overview-panel"
 
-type DashboardTab = "score" | "trends" | "explore" | "community"
+type DashboardTab = "overview" | "score" | "trends" | "explore" | "community"
 
 const DASHBOARD_TABS: { id: DashboardTab; label: string }[] = [
+  { id: "overview", label: "Overview" },
   { id: "score", label: "Your Score" },
   { id: "trends", label: "Trends" },
   { id: "explore", label: "Explore the Benchmark" },
@@ -2037,21 +2039,36 @@ export function PremiumDashboardClient({
   surveyCompleted = false,
 }: { isFreeTier?: boolean; flagshipStats?: Record<string, PublicFlagshipStat>; surveyCompleted?: boolean } = {}) {
   const supabase = useMemo(() => createClient(), [])
-  const { tier } = useAuth()
+  const { tier, loading: authLoading } = useAuth()
+  // Community and Overview are Corporate Premium only: vendor members never fetch or see them.
+  const isCorporate = tier != null && tier !== "vendor"
 
   // Tabs: client state mirrored to ?tab= so emails and links can open a specific view.
-  const [activeTab, setActiveTab] = useState<DashboardTab>("score")
+  // Corporate members land on Overview; vendor members keep landing on Your Score.
+  const defaultTab: DashboardTab = isCorporate ? "overview" : "score"
+  const [tabChoice, setTabChoice] = useState<DashboardTab | null>(null)
+  const activeTab: DashboardTab =
+    tabChoice === "overview" && !isCorporate ? "score" : (tabChoice ?? defaultTab)
+  const tabsReady = !authLoading
   useEffect(() => {
     const t = new URLSearchParams(window.location.search).get("tab")
-    if (t === "trends" || t === "explore" || t === "community") setActiveTab(t)
+    if (t === "overview" || t === "score" || t === "trends" || t === "explore" || t === "community") setTabChoice(t)
   }, [])
-  const selectTab = useCallback((t: DashboardTab) => {
-    setActiveTab(t)
-    const url = new URL(window.location.href)
-    if (t === "score") url.searchParams.delete("tab")
-    else url.searchParams.set("tab", t)
-    window.history.replaceState(null, "", url.toString())
-  }, [])
+  const selectTab = useCallback(
+    (t: DashboardTab) => {
+      setTabChoice(t)
+      const url = new URL(window.location.href)
+      if (t === defaultTab) url.searchParams.delete("tab")
+      else url.searchParams.set("tab", t)
+      window.history.replaceState(null, "", url.toString())
+    },
+    [defaultTab],
+  )
+  const [askRequest, setAskRequest] = useState<{ id: number; question: string } | null>(null)
+  const askFromOverview = useCallback(
+    (question: string) => setAskRequest((prev) => ({ id: (prev?.id ?? 0) + 1, question })),
+    [],
+  )
   const [freeUnlockOpen, setFreeUnlockOpen] = useState<string | null>(null)
   const {
     data: mySummary,
@@ -2074,12 +2091,11 @@ export function PremiumDashboardClient({
     isFreeTier ?? (mySummary != null && mySummary.peer_label == null && mySummary.market_score != null)
   const summaryUnavailable = !loadingMySummary && (Boolean(mySummaryError) || !mySummary)
   const showTabs = !summaryUnavailable
-  const showScore = showTabs && activeTab === "score"
+  const showScore = showTabs && tabsReady && activeTab === "score"
+  const showOverview = showTabs && tabsReady && isCorporate && activeTab === "overview"
   const showTrends = !showTabs || activeTab === "trends"
   const showExplore = !showTabs || activeTab === "explore"
 
-  // Community is Corporate Premium only: vendor members never fetch or see it.
-  const isCorporate = tier != null && tier !== "vendor"
   const { data: pulseBoard, mutate: mutatePulseBoard } = useSWR<PulseBoard | null>(
     isCorporate ? "rpc:get_pulse_board" : null,
     async () => {
@@ -2090,7 +2106,9 @@ export function PremiumDashboardClient({
     { revalidateOnFocus: false, shouldRetryOnError: false },
   )
   const communityAvailable = isCorporate && pulseBoard?.ok === true
-  const visibleTabs = DASHBOARD_TABS.filter((t) => t.id !== "community" || communityAvailable)
+  const visibleTabs = DASHBOARD_TABS.filter(
+    (t) => (t.id !== "community" || communityAvailable) && (t.id !== "overview" || isCorporate),
+  )
   const showCommunity = showTabs && communityAvailable && activeTab === "community"
   // A ?tab=community link for someone without Community falls back to Your Score
   // once the board has resolved, instead of an empty view.
@@ -2469,8 +2487,26 @@ export function PremiumDashboardClient({
                 locked={isFree}
                 customAnalysis
                 initialQuestion={searchParams.get("ask")?.slice(0, 500) || undefined}
+                askRequest={askRequest}
               />
             </div>
+          </div>
+        )}
+
+        {/* ============================ OVERVIEW ============================ */}
+        {showOverview && (
+          <div role="tabpanel" aria-labelledby="dashboard-tab-overview">
+            <OverviewPanel
+              board={pulseBoard}
+              communityAvailable={communityAvailable}
+              supabase={supabase}
+              mutateBoard={mutatePulseBoard}
+              summary={mySummary ?? null}
+              summaryLoading={loadingMySummary}
+              surveyCompleted={surveyCompleted}
+              onAsk={askFromOverview}
+              onSelectTab={selectTab}
+            />
           </div>
         )}
 

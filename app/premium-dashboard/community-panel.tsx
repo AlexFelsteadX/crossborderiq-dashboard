@@ -81,7 +81,7 @@ function formatMonth(value: string | null) {
 }
 
 /** Accepts results as counts or percentages, keyed object or array, and returns shares in option order. */
-function normalizeResults(live: PulseLive): { option: string; pct: number }[] {
+export function normalizeResults(live: PulseLive): { option: string; pct: number }[] {
   const raw = live.results
   if (!raw) return []
   const entries: [string, number][] = Array.isArray(raw)

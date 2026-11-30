@@ -37,6 +37,8 @@ interface AskCbiqProps {
   customAnalysis?: boolean
   /** Opens the drawer on mount with this question typed in (not sent). */
   initialQuestion?: string
+  /** Opens the drawer from outside and sends this question. A new id triggers a new send. */
+  askRequest?: { id: number; question: string } | null
 }
 
 const CANT_HELP_PATTERN =
@@ -116,6 +118,7 @@ export function AskCbiq({
   locked = false,
   customAnalysis = false,
   initialQuestion,
+  askRequest,
 }: AskCbiqProps = {}) {
   const [open, setOpen] = useState(Boolean(initialQuestion))
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -244,6 +247,27 @@ export function AskCbiq({
     },
     [locked, streaming, forbiddenMessage, updateMessage],
   )
+
+  // Latest values for the external-request effect, so it runs once per request id.
+  const latestRef = useRef({ send, messages, locked, streaming, remaining })
+  useEffect(() => {
+    latestRef.current = { send, messages, locked, streaming, remaining }
+  })
+  const askRequestId = askRequest?.id
+  const askRequestQuestion = askRequest?.question
+  useEffect(() => {
+    if (askRequestId == null || !askRequestQuestion) return
+    setOpen(true)
+    const latest = latestRef.current
+    if (latest.locked) return
+    const question = askRequestQuestion.trim().slice(0, 1000)
+    // Out of daily allowance or mid-answer: leave the question typed in, never bypass the limit.
+    if (latest.streaming || latest.remaining === 0) {
+      setInput(question)
+      return
+    }
+    void latest.send(question, latest.messages)
+  }, [askRequestId, askRequestQuestion])
 
   const retry = (assistantId: string) => {
     const index = messages.findIndex((m) => m.id === assistantId)
