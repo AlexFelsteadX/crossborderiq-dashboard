@@ -9,7 +9,7 @@ const CBIQ_LOGO = "https://www.cbiq.ai/cbiq-lockup-transparent.png"
 const PULSE_FROM = '"CBIQ from Global Mobility Executive (GME)" <crossborderiq@gemevents.co>'
 const SUBJECT = "A quick question from a fellow Global Mobility leader"
 const PREVIEW_TEXT = "One click to answer. See how your peers responded."
-const ASK_URL = `${APP}/login?next=${encodeURIComponent("/premium-dashboard?tab=community")}`
+const ASK_URL = `${APP}/login?next=${encodeURIComponent("/premium-dashboard?tab=community&compose=1")}`
 
 const FONT = "Arial,Helvetica,sans-serif"
 const TEXT = "#1f2937"
