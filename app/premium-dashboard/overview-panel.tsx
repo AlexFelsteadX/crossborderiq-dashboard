@@ -1,14 +1,14 @@
 "use client"
 
-import { useState, type FormEvent, type KeyboardEvent } from "react"
-import useSWR, { type KeyedMutator } from "swr"
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react"
+import type { KeyedMutator } from "swr"
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { ArrowRight, Loader2, MessageSquareText } from "lucide-react"
+import { Loader2, MessageSquareText } from "lucide-react"
 import { PremiumBar } from "@/components/dashboard/premium-ui"
-import { mmiBand } from "@/lib/scoring"
+import { MMI_BANDS, mmiBand } from "@/lib/scoring"
 import { cn } from "@/lib/utils"
 import { normalizeResults, type PulseBoard, type PulseLive } from "./community-panel"
-import type { MySummary } from "./your-score-panel"
+import { COMPONENTS, type MySummary } from "./your-score-panel"
 
 const ASK_EXAMPLES = [
   "How many peers outsource tax?",
@@ -22,12 +22,6 @@ const LABEL = "text-[11px] font-semibold uppercase tracking-wider text-brand-tea
 const LINK = "text-xs font-medium text-primary hover:underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 rounded-sm"
 
 type OverviewTarget = "score" | "community"
-
-interface GapBriefGaps {
-  gaps?: { id: string; dimension: string }[]
-}
-
-const gapFetcher = (url: string) => fetch(url).then((r) => r.json())
 
 function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
   const [value, setValue] = useState("")
@@ -245,7 +239,6 @@ function ScoreCard({
   surveyCompleted: boolean
   onSelectTab: (tab: OverviewTarget) => void
 }) {
-  const { data: gapBrief } = useSWR<GapBriefGaps>("/api/gap-brief", gapFetcher, { revalidateOnFocus: false })
   const shell = "rounded-xl border border-primary/20 bg-brand-navy-2/70 p-5 shadow-sm"
 
   if (loading || !summary) {
@@ -296,45 +289,203 @@ function ScoreCard({
 
   const score = Math.round(summary.my_score as number)
   const band = mmiBand(score)
-  const topGaps = (gapBrief?.gaps ?? []).slice(0, 3)
+  const pillars = COMPONENTS.map(({ key, label }) => {
+    const mine = summary[`my_${key}` as const]
+    const peer = summary[`peer_${key}` as const]
+    return { key, label, mine, peer }
+  })
+  const hasPeers = pillars.some((p) => p.peer != null)
+  const biggestGap = pillars.reduce<{ label: string; gap: number } | null>((best, p) => {
+    if (p.mine == null || p.peer == null) return best
+    const gap = p.peer - p.mine
+    return gap > 0 && (!best || gap > best.gap) ? { label: p.label, gap } : best
+  }, null)
 
   return (
-    <section aria-labelledby="overview-score-title" className={shell}>
-      <p id="overview-score-title" className={LABEL}>
-        Your score
-      </p>
-      <p className="mt-1 flex items-baseline gap-1.5">
-        <span className="text-4xl font-bold tabular-nums text-slate-100">{score}</span>
-        <span className="text-lg text-slate-400">/ 100</span>
-      </p>
-      <p className="mt-0.5 text-sm font-semibold text-primary">{band.name}</p>
-      {summary.percentile != null && (
-        <p className="mt-1 text-sm text-slate-300">
-          Higher than {Math.round(summary.percentile)}% of your peer group
+    <section
+      aria-labelledby="overview-score-title"
+      className="relative flex flex-1 flex-col overflow-hidden rounded-xl border border-primary/20 bg-gradient-to-b from-brand-navy-2/90 to-brand-navy-2/50 p-5 shadow-sm"
+    >
+      <div className="flex items-center justify-between gap-3">
+        <p id="overview-score-title" className={LABEL}>
+          Your score
         </p>
-      )}
-      {topGaps.length > 0 && (
-        <div className="mt-4 border-t border-slate-700/50 pt-3">
-          <h3 className="text-xs font-semibold text-slate-200">Your top gaps</h3>
-          <ul className="mt-1.5 flex flex-col gap-1 text-sm text-slate-300">
-            {topGaps.map((g) => (
-              <li key={g.id} className="flex gap-2">
-                <span aria-hidden="true" className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
-                <span className="min-w-0">{g.dimension}</span>
-              </li>
-            ))}
-          </ul>
+        <span className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+          {band.name}
+        </span>
+      </div>
+
+      <ScoreGauge score={score} />
+      <BandScale score={score} current={band.name} />
+
+      {summary.percentile != null && (
+        <div className="mt-3 text-center">
+          <p className="text-sm text-slate-300">
+            Higher than <span className="font-bold text-brand-teal">{Math.round(summary.percentile)}%</span> of your
+            peer group
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            {summary.peer_label ?? "Your peer group"} · Base: {summary.peer_base ?? "n/a"}
+          </p>
         </div>
       )}
+
+      <div className="mt-3 border-t border-slate-700/50 pt-3">
+        <h3 className="text-xs font-semibold text-slate-200">How you compare</h3>
+        <ul className="mt-2 flex flex-col gap-2">
+          {pillars.map((p) => (
+            <PillarRow key={p.key} label={p.label} mine={p.mine} peer={p.peer} />
+          ))}
+        </ul>
+      </div>
+
+      {hasPeers && (
+        <p
+          className={cn(
+            "mt-3 rounded-md border px-3 py-1.5 text-xs",
+            biggestGap
+              ? "border-amber-400/30 bg-amber-400/10 text-amber-100"
+              : "border-primary/25 bg-primary/10 text-slate-200",
+          )}
+        >
+          {biggestGap ? (
+            <>
+              Your biggest gap: <span className="font-semibold">{biggestGap.label}</span>
+            </>
+          ) : (
+            "You are at or above your peers on every pillar."
+          )}
+        </p>
+      )}
+
+      <div className="min-h-3 flex-1" aria-hidden="true" />
       <button
         type="button"
         onClick={() => onSelectTab("score")}
-        className={cn(LINK, "mt-4 inline-flex items-center gap-1 text-sm")}
+        className="w-full rounded-lg border border-primary/40 bg-primary/10 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
       >
         See full score
-        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
       </button>
     </section>
+  )
+}
+
+function ScoreGauge({ score }: { score: number }) {
+  const [filled, setFilled] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setFilled(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  const size = 120
+  const stroke = 10
+  const radius = (size - stroke) / 2
+  const circumference = 2 * Math.PI * radius
+  const ratio = Math.min(Math.max(score / 100, 0), 1)
+
+  return (
+    <div className="relative mx-auto mt-2 flex items-center justify-center" style={{ width: size, height: size }}>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-6 rounded-full bg-[radial-gradient(circle,rgb(var(--brand-teal-rgb)/0.22)_0%,transparent_68%)]"
+      />
+      <svg width={size} height={size} className="relative -rotate-90" role="img" aria-label={`Score ${score} out of 100`}>
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={stroke}
+          className="text-slate-700/60"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - (filled ? ratio : 0))}
+          className="text-primary transition-[stroke-dashoffset] duration-1000 ease-out motion-reduce:transition-none"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-3xl font-bold leading-none tabular-nums text-slate-100">{score}</span>
+        <span className="mt-1 text-[11px] text-slate-400">/ 100</span>
+      </div>
+    </div>
+  )
+}
+
+function BandScale({ score, current }: { score: number; current: string }) {
+  const position = Math.min(Math.max(score, 0), 100)
+  return (
+    <div className="mt-3" role="img" aria-label={`Score ${score} of 100, ${current} band`}>
+      <div className="relative">
+        <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full">
+          {MMI_BANDS.map((b) => (
+            <div
+              key={b.name}
+              style={{ flexGrow: b.max - b.min + 1, flexBasis: 0 }}
+              className={b.name === current ? "bg-primary/80" : "bg-slate-600/50"}
+            />
+          ))}
+        </div>
+        <span
+          aria-hidden="true"
+          className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-brand-navy-2 bg-slate-100 shadow"
+          style={{ left: `${position}%` }}
+        />
+      </div>
+      <div className="mt-1 flex gap-0.5">
+        {MMI_BANDS.map((b) => (
+          <span
+            key={b.name}
+            style={{ flexGrow: b.max - b.min + 1, flexBasis: 0 }}
+            className={cn(
+              "min-w-0 truncate text-[10px]",
+              b.name === current ? "font-semibold text-slate-100" : "text-slate-500",
+            )}
+          >
+            {b.name}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function PillarRow({ label, mine, peer }: { label: string; mine: number | null; peer: number | null }) {
+  const clamp = (v: number) => Math.min(Math.max(v, 0), 100)
+  const below = mine != null && peer != null && mine < peer
+  const description = `${label}: you ${mine == null ? "n/a" : Math.round(mine)}${
+    peer == null ? "" : `, peers ${Math.round(peer)}`
+  }`
+
+  return (
+    <li aria-label={description}>
+      <div className="flex items-baseline justify-between gap-3 text-xs" aria-hidden="true">
+        <span className="min-w-0 truncate text-slate-300">{label}</span>
+        <span className={cn("shrink-0 font-semibold tabular-nums", below ? "text-amber-300" : "text-slate-100")}>
+          {mine == null ? "n/a" : Math.round(mine)}
+        </span>
+      </div>
+      <div className="relative mt-1 h-1.5 rounded-full bg-slate-700/60" aria-hidden="true">
+        <div
+          className={cn("absolute inset-y-0 left-0 rounded-full", below ? "bg-amber-400" : "bg-primary")}
+          style={{ width: `${clamp(mine ?? 0)}%` }}
+        />
+        {peer != null && (
+          <span
+            className="absolute -top-1 h-3.5 w-0.5 -translate-x-1/2 rounded-full bg-slate-100"
+            style={{ left: `${clamp(peer)}%` }}
+          />
+        )}
+      </div>
+    </li>
   )
 }
 
@@ -390,7 +541,7 @@ export function OverviewPanel({
         />
         <LeadersAsking items={others} onSelectTab={onSelectTab} />
       </div>
-      <div className="min-w-0 lg:flex-1">
+      <div className="flex min-w-0 flex-col lg:flex-1 lg:self-stretch">
         <ScoreCard
           summary={summary}
           loading={summaryLoading}

@@ -42,7 +42,7 @@ export interface MySummary {
 
 type ComponentKey = "strategy" | "alignment" | "future" | "techai"
 
-const COMPONENTS: { key: ComponentKey; label: string; explainer: string }[] = [
+export const COMPONENTS: { key: ComponentKey; label: string; explainer: string }[] = [
   {
     key: "strategy",
     label: "Defined strategy",
