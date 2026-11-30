@@ -23,7 +23,8 @@ export async function GET(req: Request) {
   const to = process.env.PULSE_TEST_EMAIL
   if (!to) return Response.json({ ok: false, error: "PULSE_TEST_EMAIL is not set" }, { status: 500 })
 
-  const question = await getPulseQuestion(questionId)
+  const { question, error } = await getPulseQuestion(questionId)
+  if (error) return Response.json({ ok: false, error: "db_error", detail: error }, { status: 500 })
   if (!question) return Response.json({ ok: false, error: "question_not_found" }, { status: 404 })
 
   const { sent, failed } = await sendPulseEmails(question, [to])

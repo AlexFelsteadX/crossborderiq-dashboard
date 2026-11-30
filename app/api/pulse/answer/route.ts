@@ -19,7 +19,8 @@ export async function POST(req: Request) {
   if (!email) return Response.json({ ok: false, error: "invalid_link" }, { status: 403 })
 
   const index = Number(body.a)
-  const question = await getPulseQuestion(questionId)
+  const { question, error: lookupError } = await getPulseQuestion(questionId)
+  if (lookupError) return Response.json({ ok: false, error: "db_error", detail: lookupError }, { status: 500 })
   if (!question) return Response.json({ ok: false, error: "not_available" }, { status: 404 })
   if (!Number.isInteger(index) || index < 0 || index >= question.options.length) {
     return Response.json({ ok: false, error: "invalid_answer" }, { status: 400 })
