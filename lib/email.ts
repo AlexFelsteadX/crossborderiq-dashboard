@@ -50,3 +50,54 @@ export async function sendEmail({
     return { ok: false, error }
   }
 }
+
+export interface BatchEmail {
+  to: string
+  subject: string
+  html: string
+  headers?: Record<string, string>
+}
+
+const BATCH_SIZE = 100
+// Resend's default limit is 2 requests per second.
+const BATCH_PAUSE_MS = 600
+
+/**
+ * Sends many individual emails through Resend's batch API, 100 per request.
+ * Never throws. Returns how many were accepted and how many failed.
+ */
+export async function sendEmailBatch(messages: BatchEmail[]): Promise<{ sent: number; failed: number }> {
+  let sent = 0
+  let failed = 0
+
+  for (let i = 0; i < messages.length; i += BATCH_SIZE) {
+    const chunk = messages.slice(i, i + BATCH_SIZE)
+    try {
+      const { error } = await resend.batch.send(
+        chunk.map((m) => ({
+          from: FROM_ADDRESS,
+          to: m.to,
+          subject: m.subject,
+          html: m.html,
+          replyTo: DEFAULT_REPLY_TO,
+          headers: m.headers,
+        })),
+      )
+      if (error) {
+        console.error("[v0] sendEmailBatch chunk failed:", error)
+        failed += chunk.length
+      } else {
+        sent += chunk.length
+      }
+    } catch (error) {
+      console.error("[v0] sendEmailBatch chunk threw:", error)
+      failed += chunk.length
+    }
+
+    if (i + BATCH_SIZE < messages.length) {
+      await new Promise((resolve) => setTimeout(resolve, BATCH_PAUSE_MS))
+    }
+  }
+
+  return { sent, failed }
+}
