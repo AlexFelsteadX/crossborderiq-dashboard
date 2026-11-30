@@ -20,7 +20,6 @@ import {
 } from "@/lib/ask-cbiq-signals"
 
 const MAX_HISTORY_TURNS = 10
-const DAILY_LIMIT = 20
 const MEMBERS_ONLY_MESSAGE = "Ask CBIQ is available to vendor members."
 const NETWORK_ERROR_MESSAGE = "Couldn’t reach Ask CBIQ. Check your connection and try again."
 
@@ -780,7 +779,7 @@ export function AskCbiq({
                 )}
                 {remaining !== null && (
                   <span className="shrink-0">
-                    {remaining} of {DAILY_LIMIT} left today
+                    {remaining} {remaining === 1 ? "question" : "questions"} left today
                   </span>
                 )}
               </div>

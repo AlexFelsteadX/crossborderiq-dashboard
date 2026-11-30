@@ -903,7 +903,7 @@ export async function POST(request: Request) {
   const remaining = Number(allowanceData ?? 0)
   if (!Number.isFinite(remaining) || remaining <= 0) {
     return json(
-      { error: "You’ve reached today’s 20-question limit. It resets at midnight UTC." },
+      { error: "You have reached today's question limit. It resets at midnight UTC." },
       429,
       { "X-Chat-Remaining": "0" },
     )
