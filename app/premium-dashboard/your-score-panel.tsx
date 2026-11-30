@@ -2,7 +2,18 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { ArrowUp, ChevronDown, Loader2, Lock } from "lucide-react"
+import {
+  ArrowRight,
+  ArrowUp,
+  ChevronDown,
+  Loader2,
+  Lock,
+  MessageSquareText,
+  SlidersHorizontal,
+  TrendingUp,
+  Users,
+  type LucideIcon,
+} from "lucide-react"
 import { LockedPanel, UNLOCK_HREF } from "@/components/dashboard/locked-panel"
 import { InfoExplainer } from "@/components/dashboard/info-explainer"
 import { MMI_BANDS, mmiBand } from "@/lib/scoring"
@@ -565,15 +576,26 @@ function ComponentTiles({ s, isFree }: { s: MySummary; isFree: boolean }) {
 
 export type ExploreTarget = "trends" | "explore" | "ask" | "community"
 
-const EXPLORE_LINKS: { id: ExploreTarget; label: string; description: string }[] = [
-  { id: "trends", label: "Trends", description: "See how the market has moved year on year." },
+const EXPLORE_LINKS: { id: ExploreTarget; label: string; description: string; icon: LucideIcon }[] = [
+  { id: "trends", label: "Trends", description: "See how the market has moved year on year.", icon: TrendingUp },
   {
     id: "explore",
     label: "Explore the Benchmark",
-    description: "Filter the data by region, industry and company size.",
+    description: "Filter by region, industry, company size, assignee population size and technology status.",
+    icon: SlidersHorizontal,
   },
-  { id: "ask", label: "Ask CBIQ", description: "Ask a question and get an answer from the benchmark data." },
-  { id: "community", label: "Community", description: "See what other leaders are asking and add your answer." },
+  {
+    id: "ask",
+    label: "Ask CBIQ",
+    description: "Ask a question and get an answer from the benchmark data.",
+    icon: MessageSquareText,
+  },
+  {
+    id: "community",
+    label: "Community",
+    description: "See what other leaders are asking and add your answer.",
+    icon: Users,
+  },
 ]
 
 function ExploreWhileYouWait({
@@ -586,24 +608,35 @@ function ExploreWhileYouWait({
   const links = EXPLORE_LINKS.filter((l) => targets.includes(l.id))
   if (links.length === 0) return null
   return (
-    <div className="mt-6 border-t border-primary/15 pt-6">
-      <h3 className="text-base font-semibold text-slate-100 mb-1 text-center">Explore while you wait</h3>
-      <p className="text-sm text-slate-400 mb-5 text-center">
-        Your Premium access is already active. Here is what you can use now.
-      </p>
-      <ul className="grid gap-3 sm:grid-cols-2 max-w-3xl mx-auto">
-        {links.map((l) => (
-          <li key={l.id} className="flex flex-col items-start gap-2 rounded-lg bg-brand-navy-2/50 p-4">
-            <button
-              type="button"
-              onClick={() => onExplore(l.id)}
-              className="inline-flex items-center rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/20 focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/60"
-            >
-              {l.label}
-            </button>
-            <p className="text-sm text-slate-400">{l.description}</p>
-          </li>
-        ))}
+    <div className="mt-8 border-t border-primary/20 pt-8">
+      <h3 className="text-xl font-bold text-slate-100 mb-1">Explore while you wait</h3>
+      <p className="text-sm text-slate-400 mb-5">Your Premium access is already active. Here is what you can use now.</p>
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {links.map((l) => {
+          const Icon = l.icon
+          return (
+            <li key={l.id} className="flex">
+              <button
+                type="button"
+                onClick={() => onExplore(l.id)}
+                className="group flex w-full flex-col rounded-xl border border-primary/30 bg-primary/[0.06] p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/60 hover:bg-primary/10 hover:shadow-lg hover:shadow-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+              >
+                <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-primary/15 text-primary transition-colors group-hover:bg-primary/25">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="text-base font-semibold text-slate-100">{l.label}</span>
+                <span className="mt-1 text-sm leading-relaxed text-slate-400">{l.description}</span>
+                <span className="mt-auto flex items-center justify-end gap-1 pt-4 text-sm font-medium text-primary">
+                  Open
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
+            </li>
+          )
+        })}
       </ul>
     </div>
   )
