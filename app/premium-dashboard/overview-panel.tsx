@@ -13,11 +13,45 @@ import { COMPONENTS, type MySummary } from "./your-score-panel"
 const ASK_LABEL = "Ask a question about Global Mobility programs"
 const ASK_EXAMPLES = [
   "How many companies my size outsource immigration?",
+  "What do most programs keep in-house?",
+  "How common is it to outsource tax in my industry?",
+  "Who outsources payroll for their assignees?",
+  "How many programs use a relocation management company?",
   "What are peers using AI for in Global Mobility?",
-  "Which services are leaders reviewing next year?",
-  "How big are mobility teams in my industry?",
-  "What is holding peers back from using AI?",
+  "How many programs have AI in production?",
+  "Is my industry ahead or behind on AI?",
+  "Where are leaders piloting AI first?",
+  "How many peers have not started with AI yet?",
+  "What technology do programs my size use?",
+  "How many programs still run on spreadsheets?",
+  "Do larger programs use dedicated mobility technology?",
+  "How does technology use differ by region?",
+  "What are the top goals for mobility leaders this year?",
+  "How many programs have a defined mobility strategy?",
+  "Is mobility strategy aligned to the business in my sector?",
+  "Where are peers focusing their investment?",
+  "How do leaders measure the success of their program?",
+  "What is the biggest pressure on mobility teams right now?",
+  "Are cost pressures higher in my region?",
+  "What do employees expect most from mobility today?",
+  "How do pressures differ by company size?",
+  "Where does Global Mobility report in most companies?",
+  "How closely does mobility work with talent teams?",
+  "How do peers in my industry structure their function?",
+  "How many companies allow international remote work?",
+  "How long do peers let employees work from abroad?",
+  "Who assesses immigration risk for business travelers?",
+  "How many peers track tax exposure on business travel?",
 ]
+
+function shuffled<T>(items: readonly T[]): T[] {
+  const out = items.slice()
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
 const ASK_ROTATE_MS = 3500
 const ASK_FADE_MS = 300
 
@@ -36,20 +70,22 @@ const LINK = cn(TEXT_SM, "text-brand-teal underline-offset-4 hover:underline", F
 
 type OverviewTarget = "score" | "community"
 
-function capitalize(s: string) {
-  return s.charAt(0).toUpperCase() + s.slice(1)
-}
-
 function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
   const [value, setValue] = useState("")
   const [focused, setFocused] = useState(false)
+  // Shuffled after mount so the server and client render the same markup.
+  const [examples, setExamples] = useState<string[] | null>(null)
   const [exampleIndex, setExampleIndex] = useState(0)
   const [exampleVisible, setExampleVisible] = useState(true)
   const inputRef = useRef<HTMLInputElement>(null)
   const rotating = !focused && value === ""
 
   useEffect(() => {
-    if (!rotating) return
+    setExamples(shuffled(ASK_EXAMPLES))
+  }, [])
+
+  useEffect(() => {
+    if (!rotating || !examples) return
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
     if (reducedMotion.matches) {
       setExampleIndex(0)
@@ -60,7 +96,7 @@ function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
     const interval = setInterval(() => {
       setExampleVisible(false)
       fadeTimer = setTimeout(() => {
-        setExampleIndex((i) => (i + 1) % ASK_EXAMPLES.length)
+        setExampleIndex((i) => (i + 1) % examples.length)
         setExampleVisible(true)
       }, ASK_FADE_MS)
     }, ASK_ROTATE_MS)
@@ -69,7 +105,7 @@ function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
       if (fadeTimer) clearTimeout(fadeTimer)
       setExampleVisible(true)
     }
-  }, [rotating])
+  }, [rotating, examples])
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
@@ -111,7 +147,7 @@ function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy",
           )}
         />
-        {rotating && (
+        {rotating && examples && (
           <span
             aria-hidden="true"
             className={cn(
@@ -120,7 +156,7 @@ function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
               exampleVisible ? "opacity-100" : "opacity-0",
             )}
           >
-            {ASK_EXAMPLES[exampleIndex]}
+            {examples[exampleIndex]}
           </span>
         )}
         <button
@@ -294,9 +330,6 @@ function LeadersAsking({ items, onSelectTab }: { items: PulseLive[]; onSelectTab
 
 const PANEL = "flex flex-1 flex-col rounded-xl bg-brand-navy-2 p-6"
 
-// The score is the average of four 0-100 pillars, so each pillar is worth value / 4 out of 25 points.
-const POINTS_DIVISOR = 4
-
 const PILLAR_STATEMENTS: Record<(typeof COMPONENTS)[number]["key"], string> = {
   strategy: "A clearly defined mobility strategy",
   alignment: "Strategy aligned to business goals",
@@ -362,24 +395,18 @@ function ScoreCard({
     )
   }
 
-  const rawScore = summary.my_score as number
-  const score = Math.round(rawScore)
+  const score = Math.round(summary.my_score as number)
   const band = mmiBand(score)
-  const pillars = COMPONENTS.map(({ key }) => {
+  const biggestGap = COMPONENTS.reduce<{ label: string; gap: number } | null>((best, { key }) => {
     const mine = summary[`my_${key}` as const]
     const peer = summary[`peer_${key}` as const]
-    return { key, label: PILLAR_STATEMENTS[key], mine, peer }
-  })
-  const biggestGap = pillars.reduce<{ key: string; gap: number; mine: number } | null>((best, p) => {
-    if (p.mine == null || p.peer == null) return best
-    const gap = p.peer - p.mine
-    return gap > 0 && (!best || gap > best.gap) ? { key: p.key, gap, mine: p.mine } : best
+    if (mine == null || peer == null) return best
+    const gap = peer - mine
+    return gap > 0 && (!best || gap > best.gap) ? { label: PILLAR_STATEMENTS[key], gap } : best
   }, null)
-  const target = biggestGap ? Math.round(rawScore + (100 - biggestGap.mine) / POINTS_DIVISOR) : null
-  const anyPeerValues = pillars.some((p) => p.mine != null && p.peer != null)
 
   return (
-    <section aria-labelledby="overview-score-title" className={PANEL}>
+    <section aria-labelledby="overview-score-title" className="flex flex-col rounded-xl bg-brand-navy-2 p-6">
       <p id="overview-score-title" className={cn(TEXT_SM, MUTED)}>
         Your Global Mobility maturity score
       </p>
@@ -393,48 +420,26 @@ function ScoreCard({
       <BandScale score={score} current={band.name} />
 
       {summary.percentile != null && (
-        <div className="mt-4">
-          <p className={cn(TEXT_SM, BODY)}>
-            Higher than <span className="tabular-nums text-brand-teal">{Math.round(summary.percentile)}%</span> of
-            your peer group
-          </p>
-          <p className={cn(TEXT_SM, MUTED, "tabular-nums")}>
-            {capitalize(summary.peer_label ?? "your peer group")} · Base: {summary.peer_base ?? "n/a"}
+        <p className={cn(TEXT_SM, BODY, "mt-4")}>
+          Higher than <span className="tabular-nums text-brand-teal">{Math.round(summary.percentile)}%</span> of your
+          peer group
+        </p>
+      )}
+
+      {biggestGap && (
+        <div className={cn("mt-4 border-t pt-4", HAIRLINE)}>
+          <p className={cn("text-xs leading-5", MUTED)}>Your biggest gap</p>
+          <p className={cn(TEXT_SM, BODY, "flex items-center gap-2 text-pretty")}>
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" aria-hidden="true" />
+            {biggestGap.label}
           </p>
         </div>
       )}
 
-      <div className={cn("mt-4 border-t pt-4", HAIRLINE)}>
-        <h3 id="overview-score-breakdown" className={cn(TEXT_SM, "font-semibold", BODY)}>
-          How your <span className="tabular-nums">{score}</span> is made up
-        </h3>
-        <p className={cn("text-xs leading-5", MUTED)}>Four areas, 25 points each.</p>
-      </div>
-
-      <ul
-        aria-labelledby="overview-score-breakdown"
-        className={cn("mt-1 flex flex-col divide-y", HAIRLINE, "divide-slate-700/60")}
-      >
-        {pillars.map((p) => (
-          <PillarRow key={p.key} label={p.label} mine={p.mine} peer={p.peer} isBiggestGap={biggestGap?.key === p.key} />
-        ))}
-      </ul>
-
-      {target != null ? (
-        <p className={cn(TEXT_SM, BODY, "mt-2 text-pretty")}>
-          Close your biggest gap and your score moves to <span className="tabular-nums">{target}</span>.
-        </p>
-      ) : (
-        anyPeerValues && (
-          <p className={cn(TEXT_SM, BODY, "mt-2 text-pretty")}>You are at or above your peers in every area.</p>
-        )
-      )}
-
-      <div className="min-h-4 flex-1" aria-hidden="true" />
       <button
         type="button"
         onClick={() => onSelectTab("score")}
-        className={cn(LINK, "inline-flex items-center gap-2 self-start font-semibold")}
+        className={cn(LINK, "mt-4 inline-flex items-center gap-2 self-start font-semibold")}
       >
         See full score
         <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -476,55 +481,6 @@ function BandScale({ score, current }: { score: number; current: string }) {
       </div>
     </div>
   )
-}
-
-function PillarRow({
-  label,
-  mine,
-  peer,
-  isBiggestGap,
-}: {
-  label: string
-  mine: number | null
-  peer: number | null
-  isBiggestGap: boolean
-}) {
-  const status = pillarStatus(mine)
-  const points = mine == null ? null : formatPoints(mine / POINTS_DIVISOR)
-  const peerLine = peer == null ? null : `${Math.round(peer)}% of peers have this.`
-  const description = `${label}: ${points ?? "n/a"} of 25 points. ${status.text}.${
-    peerLine ? ` ${peerLine}` : ""
-  }${isBiggestGap ? " Biggest gap." : ""}`
-
-  return (
-    <li aria-label={description} className="py-2">
-      <div className={cn(TEXT_SM, "flex items-baseline justify-between gap-4")} aria-hidden="true">
-        <span className={cn("min-w-0 truncate", BODY)}>{label}</span>
-        <span className={cn("shrink-0 font-semibold tabular-nums", isBiggestGap ? "text-amber-400" : status.className)}>
-          {points ?? "n/a"} / 25
-        </span>
-      </div>
-      <div className={cn("flex items-baseline justify-between gap-4 text-xs leading-5", MUTED)} aria-hidden="true">
-        <p className="min-w-0 tabular-nums">
-          <span className={isBiggestGap ? "text-amber-400" : undefined}>{status.text}.</span>
-          {peerLine && ` ${peerLine}`}
-        </p>
-        {isBiggestGap && <span className="shrink-0 text-amber-400">Biggest gap</span>}
-      </div>
-    </li>
-  )
-}
-
-function formatPoints(value: number) {
-  const rounded = Math.round(value * 10) / 10
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
-}
-
-function pillarStatus(mine: number | null): { text: string; className: string } {
-  if (mine == null) return { text: "n/a", className: MUTED }
-  if (mine >= 100) return { text: "In place", className: "text-brand-teal" }
-  if (mine > 0) return { text: "Partly in place", className: BODY }
-  return { text: "Not yet", className: MUTED }
 }
 
 export function OverviewPanel({
