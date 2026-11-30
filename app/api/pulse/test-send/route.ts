@@ -6,7 +6,7 @@ export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 function keyMatches(key: string | null): boolean {
-  const secret = process.env.CRON_SECRET
+  const secret = process.env.PULSE_TEST_KEY
   if (!secret || !key) return false
   const a = Buffer.from(key)
   const b = Buffer.from(secret)
