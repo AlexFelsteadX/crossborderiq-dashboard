@@ -3,7 +3,15 @@ import { createClient as createServiceClient } from "@supabase/supabase-js"
 import { after } from "next/server"
 import { createClient } from "@/lib/supabase/server"
 import { hasRecentSurveyCompletion } from "@/lib/survey-pending"
-import { floorBreakdownRow, floorTrendRow } from "@/lib/ask-cbiq-floor"
+import { floorTrendRow } from "@/lib/ask-cbiq-floor"
+import {
+  allowedFigures,
+  findUnverifiedFigures,
+  shapeBreakdown,
+  shapeCatalog,
+  shapeTrendRows,
+  wholePercents,
+} from "@/lib/ask-cbiq-figures"
 import {
   PARTNER_SERVICE_AREAS,
   PEER_OPTION_MAX,
@@ -25,11 +33,16 @@ export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 export const maxDuration = 60
 
-const MODEL = "claude-haiku-4-5-20251001"
+const MODEL = process.env.ASK_CBIQ_MODEL?.trim() || "claude-haiku-4-5-20251001"
+const SURVEY_YEAR = 2026
 const MAX_TOOL_CALLS = 6
 // Data calls plus the two hand-off tools, with room for a final answering turn.
 const MAX_TURNS = 9
-const MAX_TOKENS = 1024
+// The single verification retry may look figures up again.
+const RETRY_MAX_TURNS = 5
+const RETRY_EXTRA_TOOL_CALLS = 3
+const MAX_TOKENS = 1500
+const UNVERIFIED_MESSAGE = "I could not confirm that figure against the benchmark. Please try rephrasing your question."
 const BREAKDOWN_ROW_CAP = 120
 const PIPELINE_ROW_CAP = 30
 const MAX_QUESTION_LENGTH = 2000
@@ -45,9 +58,10 @@ Describe vendor-relevant demand freely (what organizations outsource, invest in,
 You have no access to community discussions, member questions, or any member-generated content, and you never reference them.
 If a question is outside the benchmark (advice on picking providers, legal or tax guidance, information about specific companies), say it is outside the dataset and steer back to what the data can answer.
 Style: US English. No em dashes. “Global Mobility” capitalized. Be direct and concise; lead with the number, then one line of context. Offer one natural follow-up cut (by region, industry, or size) when useful.
-If you are unsure which question in the dataset matches the user’s intent, call get_question_catalog first.
+get_breakdown takes exactly one question code. If you do not know the code, call get_question_catalog first. Call get_breakdown once per question.
+From get_pipeline you may quote total_matching and stage_counts as counts. Never turn them, or the rows, into percentages.
 When a user asks for organization names or identities, after stating that identities are not part of the dataset, add exactly: “If a row in the pipeline looks relevant, use Request workshop on that row and the GME team will approach the organization on your behalf; the name is shared only if they accept.”
-When a user asks for opportunities, organizations or rows, call get_pipeline and present the rows as a numbered list, one row per line, in the same order and with the same fields the dashboard shows (segment, HQ country, stage, employee band, long-term moves band, reporting line, spend band, outsourced services, contributed). Do not summarize rows into percentages unless asked. If a filter the user named is not available, say which one and apply the rest.
+When a user asks for opportunities, organizations or rows, call get_pipeline and present the rows as a numbered list, one row per line, in the same order and with the same fields the dashboard shows (segment, HQ country, stage, employee band, long-term moves band, reporting line, spend band, outsourced services, contributed). Do not summarize rows into percentages. If a filter the user named is not available, say which one and apply the rest.
 When a result is floored or the base is under 10, say so, then offer the next wider cut and ask whether to run it (for example, all sizes in Europe, or two size bands merged). Never say a question about needs, challenges or priorities is outside the dataset; those map to the pressure, expectation, investment and goals questions.
 For ‘needs’, ‘challenges’, ‘pain points’ or ‘priorities’, call get_breakdown on operational_pressure first, then leadership_expectations_rising; use rfp_challenges only when the user asks about RFPs or procurement specifically.`
 
@@ -57,7 +71,8 @@ const CORPORATE_SYSTEM_PROMPT = `You are Ask CBIQ, the intelligence assistant on
 
 Rules, in priority order:
 
-FIRST RULE, never broken: every reply must contain an answer with at least one figure from a tool result and its base. A reply that only asks the user a question is never allowed. When the user refers to their own segment (“my size”, “my industry”, “my region”, “companies like mine”) and that segment is listed as known in the member facts below, pass it as the matching filter. When it is unknown, answer for the whole market first, state the base, and only then offer in one sentence to narrow it. The only reply without a figure is the one for data the benchmark does not collect at all.
+FIRST RULE: never reply with only a question to the user. If the benchmark holds data that answers the question, lead with the figure and its base. If the user refers to their own segment and it is unknown, answer for the whole market first, say you do not have that detail on record, and offer in one sentence to narrow it. If the benchmark does not hold data that answers the question, say so plainly in one or two sentences and give no figure. Never state a figure that is not in a tool result from this exchange.
+When the user refers to their own segment (“my size”, “my industry”, “my region”, “companies like mine”) and that segment is listed as known in the member facts below, pass it as the matching filter.
 Give only the final answer. Never describe your steps, your tools, what you are looking up, or any retrieval problem. Never write “let me check”, “let me look”, “let me try” or anything similar. Never mention question numbers, question codes or internal field names (for example Q49 or operational_pressure); describe a question in plain words.
 You do not know, and can never know, the identity of any organization or respondent in the benchmark other than the user’s own data returned by get_my_summary. Never name, guess, confirm, deny, or speculate about any other organization’s identity, including hypothetically or by elimination. Peer and market figures are always aggregates.
 Every figure you state must come from a tool result and must state its base (for example “43% (base: 819)”; the user’s own figures from get_my_summary need no base). If a tool returns no data, a suppressed result, or a base under 10, say the sample is too small to report; never estimate or fill gaps.
@@ -67,10 +82,19 @@ You have no access to community discussions or member questions, and you never r
 If a question is outside the benchmark (legal or tax guidance, information about named companies), say it is outside the dataset and steer back to what the data can answer.
 Style: US English. No em dashes. “Global Mobility” capitalized. Be direct and concise; lead with the number, then one line of context. When the user’s own figure differs notably from their peer group, say so plainly and constructively. Offer one natural follow-up cut (by region, industry, or size) when useful.
 Every benchmark question can be cut by company size (p_size), industry (p_industry) and region (p_region), alone or combined, in a single get_breakdown call. This includes the outsourcing questions. Never say the benchmark or a question cannot be segmented, cut, split or broken down by company size, industry or region. When the user asks about their own size, industry or region and the member facts list it as unknown, say so in those terms, for example “I do not have your company size on record, so here is the whole market.”
-If you are unsure which question in the dataset matches the user’s intent, call get_question_catalog first.
+get_breakdown takes exactly one question code. If you do not know the code, call get_question_catalog first. Call get_breakdown once per question.
 When the benchmark does not collect data that answers the question, say so in one or two plain sentences. Do not pad the reply with unrelated figures or alternatives, and do not suggest a custom analysis.
 When the user asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor or supplier for a Global Mobility service, never recommend, rank or name any provider, and never name any CBIQ partner or member. First give any relevant benchmark data that exists, with its base (for example how many peers outsource that service).
 When you cannot answer because the question is outside the dataset or the sample is too small, end your reply with exactly this sentence: “If this matters to your program, you can request it as a custom analysis using the link below, and the CBIQ team will scope it for you.”`
+
+// Added to both tiers. Figures that break these rules are caught by the check before the answer is sent.
+const FIGURE_RULES = `Figure rules, checked before your answer is sent:
+All benchmark figures are from the ${SURVEY_YEAR} survey, except get_trends, which labels each figure with its year.
+Percentages in tool results are already whole numbers. Never add, subtract, average or otherwise combine percentages. Quote a figure only for a single answer option exactly as returned, with its base.
+When a get_breakdown result has multiple_answers true and you quote more than one option, say that respondents could choose more than one answer.
+If the user’s wording could match more than one answer option, quote each relevant option separately by its exact name. Never merge options into one figure.
+When quoting a trend, always state both years, for example “41% in 2025 (base: 612) and 47% in 2026 (base: 819)”. Never present a 2025 figure as current.
+Never reuse a figure from earlier in the conversation; call the tool again.`
 
 // Only added for corporate members who may receive the hand-off buttons.
 const SIGNAL_TOOL_RULES = `Hand-off tools. These record a button for the member and return nothing to use in your answer. Never mention them, the button, or that you called them.
@@ -197,7 +221,6 @@ const LEGACY_SERVICE_VALUES: Record<string, string> = {
   RWA: "Remote work assessments",
 }
 
-const yearProp = { type: "integer", description: "Benchmark year. Defaults to 2026." }
 const industryProp = { type: "string", enum: INDUSTRY_OPTIONS, description: "Industry segment. Omit for whole market." }
 const regionProp = { type: "string", enum: REGION_OPTIONS, description: "HQ region segment. Omit for whole market." }
 const sizeProp = { type: "string", enum: SIZE_OPTIONS, description: "Employee headcount band. Omit for whole market." }
@@ -212,13 +235,11 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: "get_breakdown",
     description:
-      "Distributions for benchmark questions, whole market or a segment. Every question, including the outsourcing questions, can be filtered by company size (p_size), industry (p_industry) and region (p_region), alone or combined in one call, plus assignee and traveller bands. Returns seg and overall pct, bases, confidence. Pass q_codes (preferred) or a topic to select questions.",
+      `The answer distribution for exactly one benchmark question from the ${SURVEY_YEAR} survey, whole market or a segment. Pass one q_code from get_question_catalog; if you do not know it, call get_question_catalog first. Every question, including the outsourcing questions, can be filtered by company size (p_size), industry (p_industry) and region (p_region), alone or combined in one call, plus assignee and traveller bands. Returns one row per answer option with whole-number percentages for the segment and the overall market, each beside its base, plus confidence, and multiple_answers (true when respondents could choose more than one answer).`,
     input_schema: {
       type: "object",
       properties: {
-        q_codes: { type: "array", items: { type: "string" }, description: "Question codes to return, from get_question_catalog." },
-        topic: { type: "string", description: "Case-insensitive text matched against the question label." },
-        p_year: yearProp,
+        q_code: { type: "string", description: "Exactly one question code from get_question_catalog." },
         p_industry: industryProp,
         p_region: regionProp,
         p_size: sizeProp,
@@ -229,7 +250,8 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: "get_trends",
-    description: "Year-over-year trends for the ten tracked concepts, whole market or a segment.",
+    description:
+      "Year-over-year trends for the ten tracked concepts, whole market or a segment. Every figure is labeled with its survey year (2025 or 2026) and its base.",
     input_schema: {
       type: "object",
       properties: { p_industry: industryProp, p_region: regionProp, p_size: sizeProp },
@@ -237,11 +259,10 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: "get_market_index",
-    description: "The Mobility Market Index (MMI) for the whole market or a segment.",
+    description: `The Mobility Market Index (MMI) from the ${SURVEY_YEAR} survey, for the whole market or a segment.`,
     input_schema: {
       type: "object",
       properties: {
-        p_year: yearProp,
         p_industry: industryProp,
         p_region: regionProp,
         p_size: sizeProp,
@@ -298,8 +319,8 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: "get_question_catalog",
     description:
-      "What questions exist in the benchmark, with answer options and current bases. Call this first when unsure what data exists.",
-    input_schema: { type: "object", properties: { p_year: yearProp } },
+      `The questions in the ${SURVEY_YEAR} benchmark: question code, question label and answer options. Call this first whenever you do not know the code to pass to get_breakdown.`,
+    input_schema: { type: "object", properties: {} },
   },
 ]
 
@@ -335,11 +356,6 @@ type ToolInput = Record<string, unknown>
 
 function pickOption(value: unknown, options: string[]): string | null {
   return typeof value === "string" && options.includes(value) ? value : null
-}
-
-function pickYear(value: unknown): number {
-  const n = typeof value === "number" ? value : Number(value)
-  return Number.isInteger(n) && n >= 2000 && n <= 2100 ? n : 2026
 }
 
 function pickText(value: unknown): string | null {
@@ -471,45 +487,35 @@ async function runTool(
   switch (name) {
     case "get_my_summary": {
       const { data, error } = await supabase.rpc("get_my_summary")
-      return error ? { error: error.message } : (data ?? { has_data: false })
+      return error ? { error: error.message } : wholePercents(data ?? { has_data: false })
     }
 
     case "get_breakdown": {
+      const code = pickText(input.q_code)?.toUpperCase() ?? null
       const { data, error } = await supabase.rpc("get_premium_breakdown_core", {
-        p_year: pickYear(input.p_year),
+        p_year: SURVEY_YEAR,
         ...segmentFilters(input),
       })
       if (error) return { error: error.message }
       const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : []
-      const codes = Array.isArray(input.q_codes)
-        ? new Set(input.q_codes.filter((c): c is string => typeof c === "string").map((c) => c.toUpperCase()))
-        : null
-      const topic = pickText(input.topic)?.toLowerCase() ?? null
-
-      if ((!codes || codes.size === 0) && !topic) {
-        const questions = new Map<string, string>()
-        for (const r of rows) questions.set(String(r.q_code ?? ""), String(r.question_label ?? ""))
+      const matched = code
+        ? rows.filter(
+            (r) => String(r.q_code ?? "").toUpperCase() === code || String(r.question_key ?? "").toUpperCase() === code,
+          )
+        : []
+      if (matched.length === 0) {
         return {
-          note: "No q_codes or topic given. Call again with q_codes from this list.",
-          questions: Array.from(questions, ([q_code, question_label]) => ({ q_code, question_label })),
+          error: code
+            ? `No question has the code ${code}. Call get_question_catalog and pass exactly one q_code from it.`
+            : "Pass exactly one q_code. Call get_question_catalog first if you do not know it.",
         }
       }
-
-      const matched = rows.filter((r) => {
-        if (
-          codes &&
-          codes.size > 0 &&
-          (codes.has(String(r.q_code ?? "").toUpperCase()) || codes.has(String(r.question_key ?? "").toUpperCase()))
-        )
-          return true
-        if (topic && String(r.question_label ?? "").toLowerCase().includes(topic)) return true
-        return false
-      })
-      return {
-        total_matching_rows: matched.length,
-        truncated: matched.length > BREAKDOWN_ROW_CAP,
-        rows: matched.slice(0, BREAKDOWN_ROW_CAP).map(floorBreakdownRow),
-      }
+      // A key can be shared across codes; keep only the first code's rows so one call is one question.
+      const firstCode = matched[0].q_code
+      return shapeBreakdown(
+        matched.filter((r) => r.q_code === firstCode).slice(0, BREAKDOWN_ROW_CAP),
+        SURVEY_YEAR,
+      )
     }
 
     case "get_trends": {
@@ -520,15 +526,15 @@ async function runTool(
         p_size: f.p_size,
       })
       if (error) return { error: error.message }
-      return Array.isArray(data) ? (data as Record<string, unknown>[]).map(floorTrendRow) : []
+      return Array.isArray(data) ? shapeTrendRows((data as Record<string, unknown>[]).map(floorTrendRow)) : []
     }
 
     case "get_market_index": {
       const { data, error } = await supabase.rpc("get_premium_mmi", {
-        p_year: pickYear(input.p_year),
+        p_year: SURVEY_YEAR,
         ...segmentFilters(input),
       })
-      return error ? { error: error.message } : (data ?? [])
+      return error ? { error: error.message } : { survey_year: SURVEY_YEAR, results: wholePercents(data ?? []) }
     }
 
     case "get_opportunity_signals": {
@@ -542,7 +548,7 @@ async function runTool(
         p_categories: categories,
         ...segmentFilters(input),
       })
-      return error ? { error: error.message } : { categories, results: data ?? [] }
+      return error ? { error: error.message } : { categories, results: wholePercents(data ?? []) }
     }
 
     case "get_pipeline": {
@@ -584,6 +590,7 @@ async function runTool(
 
       const matching = stageValue ? segmentMatched.filter((r) => r.stage === stageValue) : segmentMatched
       return {
+        note: "Counts only. Quote total_matching and stage_counts as counts; never turn them into percentages.",
         total_matching: matching.length,
         stage_counts: {
           active: segmentMatched.filter((r) => r.stage === PIPELINE_STAGE_VALUES.active).length,
@@ -594,8 +601,16 @@ async function runTool(
     }
 
     case "get_question_catalog": {
-      const { data, error } = await supabase.rpc("get_question_catalog", { p_year: pickYear(input.p_year) })
-      return error ? { error: error.message } : (data ?? [])
+      const { data, error } = await supabase.rpc("get_question_catalog", { p_year: SURVEY_YEAR })
+      const catalog = error ? [] : shapeCatalog(data)
+      if (catalog.length > 0) return { survey_year: SURVEY_YEAR, questions: catalog }
+      // Unreadable catalog: list the questions get_breakdown itself returns, so the codes always match.
+      const fallback = await supabase.rpc("get_premium_breakdown_core", {
+        p_year: SURVEY_YEAR,
+        ...segmentFilters({}),
+      })
+      if (fallback.error) return { error: (error ?? fallback.error).message }
+      return { survey_year: SURVEY_YEAR, questions: shapeCatalog(fallback.data) }
     }
 
     default:
@@ -825,6 +840,7 @@ export async function POST(request: Request) {
   const facts = tier === "premium" ? await memberFacts(supabase) : null
   const system = [
     baseSystem,
+    FIGURE_RULES,
     signalsAllowed ? SIGNAL_TOOL_RULES : null,
     resultsPending ? RESULTS_PENDING_RULE : null,
     facts?.text ?? null,
@@ -892,19 +908,21 @@ export async function POST(request: Request) {
       // Nothing reaches the member until the loop ends. Text written in a turn that also called a
       // data tool is the model's working and is discarded; only text written after the last data
       // tool call is the answer. The drawer shows "Checking the benchmark..." until it arrives.
-      let finalText = ""
       let dataCalls = 0
       let failed = false
       const signals: AskSignals = {}
+      // Every data tool result from this exchange. Figures in the answer must appear here.
+      const toolResults: unknown[] = []
 
-      try {
+      const runLoop = async (maxTurns: number, maxDataCalls: number): Promise<string> => {
+        let finalText = ""
         for (let turnCount = 1; ; turnCount++) {
           const message = await anthropic.messages.create({
             model: MODEL,
             max_tokens: MAX_TOKENS,
             system,
             tools,
-            tool_choice: turnCount < MAX_TURNS ? { type: "auto" } : { type: "none" },
+            tool_choice: turnCount < maxTurns ? { type: "auto" } : { type: "none" },
             messages,
           })
           tokensIn += message.usage.input_tokens
@@ -918,9 +936,9 @@ export async function POST(request: Request) {
           const toolUses = message.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use")
           if (toolUses.some((u) => !SIGNAL_TOOL_NAMES.has(u.name))) finalText = ""
           else if (text) finalText = finalText ? `${finalText}\n\n${text}` : text
-          if (message.stop_reason !== "tool_use" || toolUses.length === 0) break
-
           messages.push({ role: "assistant", content: message.content })
+          if (message.stop_reason !== "tool_use" || toolUses.length === 0) return finalText
+
           const results: Anthropic.ToolResultBlockParam[] = []
           for (const use of toolUses) {
             const args = (use.input ?? {}) as ToolInput
@@ -940,7 +958,7 @@ export async function POST(request: Request) {
               })
               continue
             }
-            if (dataCalls >= MAX_TOOL_CALLS) {
+            if (dataCalls >= maxDataCalls) {
               results.push({
                 type: "tool_result",
                 tool_use_id: use.id,
@@ -957,18 +975,48 @@ export async function POST(request: Request) {
             } catch (err) {
               result = { error: err instanceof Error ? err.message : "Tool failed." }
             }
+            toolResults.push(result)
             results.push({ type: "tool_result", tool_use_id: use.id, content: JSON.stringify(result) })
           }
           messages.push({ role: "user", content: results })
         }
+      }
+
+      const cleanAnswer = (text: string) => {
+        const cleaned = sanitizeAnswer(text)
+        return facts ? fixSegmentClaims(cleaned, facts.unknown) : cleaned
+      }
+      const unverifiedIn = (text: string) => findUnverifiedFigures(text, allowedFigures(toolResults, question))
+
+      try {
+        answer = cleanAnswer(await runLoop(MAX_TURNS, MAX_TOOL_CALLS))
+        let unverified = unverifiedIn(answer)
+        if (unverified.length > 0) {
+          console.error("[ask-cbiq] unverified figures, retrying:", { question, unverified })
+          toolsCalled.push({ tool: "verification:retry", args: { unverified } })
+          messages.push({
+            role: "user",
+            content: `Before this answer is sent: ${unverified.map((f) => `“${f}”`).join(", ")} ${
+              unverified.length === 1 ? "does" : "do"
+            } not appear in any tool result from this exchange. Rewrite the complete answer using only figures exactly as they appear in your tool results, each with its base. Do not combine percentages. Call a tool again if you need a figure. Write only the answer for the member.`,
+          })
+          answer = cleanAnswer(await runLoop(RETRY_MAX_TURNS, MAX_TOOL_CALLS + RETRY_EXTRA_TOOL_CALLS))
+          unverified = unverifiedIn(answer)
+          if (unverified.length > 0) {
+            console.error("[ask-cbiq] unverified figures after retry:", { question, unverified })
+            toolsCalled.push({ tool: "verification:failed", args: { unverified } })
+            answer = UNVERIFIED_MESSAGE
+          }
+        }
       } catch (err) {
         console.error("[ask-cbiq] model error:", err)
         failed = true
+        answer = ""
       }
 
       try {
-        answer = sanitizeAnswer(finalText)
-        if (facts) answer = fixSegmentClaims(answer, facts.unknown)
+        // The fallback message goes out exactly as written, with no buttons attached.
+        if (answer === UNVERIFIED_MESSAGE) failed = true
 
         // Provider safety net runs first; when it attaches a list offer, the peer safety net is skipped.
         if (!failed && signalsAllowed && !signals.partnerIntro && answer) {
