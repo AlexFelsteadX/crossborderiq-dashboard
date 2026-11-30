@@ -523,6 +523,15 @@ async function runTool(
   }
 }
 
+// Same test the Your Score panel uses: a linked response has data and a score.
+// A lookup failure counts as linked so Ask CBIQ falls back to its normal behavior.
+async function hasLinkedScore(supabase: Awaited<ReturnType<typeof createClient>>) {
+  const { data, error } = await supabase.rpc("get_my_summary")
+  if (error) return true
+  const row = (Array.isArray(data) ? data[0] : data) as { has_data?: boolean; my_score?: number | null } | null
+  return !!row?.has_data && row.my_score != null
+}
+
 type HistoryTurn = { role: "user" | "assistant"; content: string }
 
 function parseHistory(value: unknown): HistoryTurn[] {
@@ -573,7 +582,9 @@ export async function POST(request: Request) {
   const { system: baseSystem, tools } = TIER_CONFIG[tier]
   const allowedTools = new Set(tools.map((t) => t.name))
   const resultsPending =
-    tier === "premium" && (await hasRecentSurveyCompletion({ id: user.id, email: user.email ?? "" }))
+    tier === "premium" &&
+    (await hasRecentSurveyCompletion({ id: user.id, email: user.email ?? "" })) &&
+    !(await hasLinkedScore(supabase))
   const system = resultsPending ? `${baseSystem}\n\n${RESULTS_PENDING_RULE}` : baseSystem
 
   const { data: allowanceData, error: allowanceError } = await supabase.rpc("check_chat_allowance")
