@@ -126,6 +126,32 @@ export function shapeCatalog(data: unknown): CatalogQuestion[] {
   return Array.from(byCode.values())
 }
 
+/** Trimmed, single-spaced and lowercased, for matching a question reference the model passes. */
+export const normalizeRef = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase()
+
+/**
+ * One entry per q_code from get_premium_breakdown_core rows, so every code is one get_breakdown accepts.
+ * Questions without a label are left out.
+ */
+export function catalogFromBreakdown(data: unknown): CatalogQuestion[] {
+  const rows = Array.isArray(data) ? data : []
+  const byCode = new Map<string, CatalogQuestion>()
+  for (const r of rows) {
+    if (!isRecord(r)) continue
+    const code = r.q_code == null ? null : text(String(r.q_code))
+    const label = text(r.question_label)
+    if (!code || !label) continue
+    const entry = byCode.get(code) ?? { q_code: code, question_label: label, answer_options: [] }
+    const option = typeof r.answer_option === "number" ? String(r.answer_option) : text(r.answer_option)
+    if (option && !entry.answer_options.includes(option)) entry.answer_options.push(option)
+    byCode.set(code, entry)
+  }
+  return Array.from(byCode.values())
+}
+
+/** True when the answer quotes at least one percentage. */
+export const hasPercentFigure = (answer: string) => /\d\s?(?:%|percent\b|per cent\b)/i.test(answer)
+
 export type AllowedFigures = { percents: Set<number>; bases: Set<number> }
 
 const NUMBER_IN_TEXT = /\d[\d,]*(?:\.\d+)?/g

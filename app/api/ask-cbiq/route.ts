@@ -6,11 +6,14 @@ import { hasRecentSurveyCompletion } from "@/lib/survey-pending"
 import { floorTrendRow } from "@/lib/ask-cbiq-floor"
 import {
   allowedFigures,
+  catalogFromBreakdown,
   findUnverifiedFigures,
+  hasPercentFigure,
+  normalizeRef,
   shapeBreakdown,
-  shapeCatalog,
   shapeTrendRows,
   wholePercents,
+  type CatalogQuestion,
 } from "@/lib/ask-cbiq-figures"
 import {
   PARTNER_SERVICE_AREAS,
@@ -43,6 +46,12 @@ const RETRY_MAX_TURNS = 5
 const RETRY_EXTRA_TOOL_CALLS = 3
 const MAX_TOKENS = 1500
 const UNVERIFIED_MESSAGE = "I could not confirm that figure against the benchmark. Please try rephrasing your question."
+const RETRIEVAL_FAILED_MESSAGE = "I could not retrieve that from the benchmark just now. Please try again in a moment."
+const CATALOG_TTL_MS = 5 * 60 * 1000
+// get_breakdown also matches on the question label, so this works without a catalog lookup.
+const OUTSOURCING_QUESTION_LABEL = "Which tasks do you currently outsource to vendor partners?"
+// Per tool call, so ask_cbiq_log rows stay small.
+const LOGGED_ROW_CAP = 200
 const BREAKDOWN_ROW_CAP = 120
 const PIPELINE_ROW_CAP = 30
 const MAX_QUESTION_LENGTH = 2000
@@ -58,7 +67,7 @@ Describe vendor-relevant demand freely (what organizations outsource, invest in,
 You have no access to community discussions, member questions, or any member-generated content, and you never reference them.
 If a question is outside the benchmark (advice on picking providers, legal or tax guidance, information about specific companies), say it is outside the dataset and steer back to what the data can answer.
 Style: US English. No em dashes. “Global Mobility” capitalized. Be direct and concise; lead with the number, then one line of context. Offer one natural follow-up cut (by region, industry, or size) when useful.
-get_breakdown takes exactly one question code. If you do not know the code, call get_question_catalog first. Call get_breakdown once per question.
+get_breakdown takes exactly one question code. If you do not know the code, call get_question_catalog first and pass the q_code exactly as it gives it, character for character. Call get_breakdown once per question.
 From get_pipeline you may quote total_matching and stage_counts as counts. Never turn them, or the rows, into percentages.
 When a user asks for organization names or identities, after stating that identities are not part of the dataset, add exactly: “If a row in the pipeline looks relevant, use Request workshop on that row and the GME team will approach the organization on your behalf; the name is shared only if they accept.”
 When a user asks for opportunities, organizations or rows, call get_pipeline and present the rows as a numbered list, one row per line, in the same order and with the same fields the dashboard shows (segment, HQ country, stage, employee band, long-term moves band, reporting line, spend band, outsourced services, contributed). Do not summarize rows into percentages. If a filter the user named is not available, say which one and apply the rest.
@@ -82,10 +91,14 @@ You have no access to community discussions or member questions, and you never r
 If a question is outside the benchmark (legal or tax guidance, information about named companies), say it is outside the dataset and steer back to what the data can answer.
 Style: US English. No em dashes. “Global Mobility” capitalized. Be direct and concise; lead with the number, then one line of context. When the user’s own figure differs notably from their peer group, say so plainly and constructively. Offer one natural follow-up cut (by region, industry, or size) when useful.
 Every benchmark question can be cut by company size (p_size), industry (p_industry) and region (p_region), alone or combined, in a single get_breakdown call. This includes the outsourcing questions. Never say the benchmark or a question cannot be segmented, cut, split or broken down by company size, industry or region. When the user asks about their own size, industry or region and the member facts list it as unknown, say so in those terms, for example “I do not have your company size on record, so here is the whole market.”
-get_breakdown takes exactly one question code. If you do not know the code, call get_question_catalog first. Call get_breakdown once per question.
+get_breakdown takes exactly one question code. If you do not know the code, call get_question_catalog first and pass the q_code exactly as it gives it, character for character. Call get_breakdown once per question.
 When the benchmark does not collect data that answers the question, say so in one or two plain sentences. Do not pad the reply with unrelated figures or alternatives, and do not suggest a custom analysis.
-When the user asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor or supplier for a Global Mobility service, never recommend, rank or name any provider, and never name any CBIQ partner or member. First give any relevant benchmark data that exists, with its base (for example how many peers outsource that service).
-When you cannot answer because the question is outside the dataset or the sample is too small, end your reply with exactly this sentence: “If this matters to your program, you can request it as a custom analysis using the link below, and the CBIQ team will scope it for you.”`
+When the user asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor or supplier for a Global Mobility service, never recommend, rank or name any provider, and never name any CBIQ partner or member. Call get_breakdown with q_code set to “${OUTSOURCING_QUESTION_LABEL}” for the whole market, and quote the single most relevant answer option with its base. Do not ask the member for their company size, regions, services or any other detail first.`
+
+// Added to both tiers.
+const ANSWER_RULES = `Answer rules:
+Never mention question codes, the system, retrieval, tools or errors. Never apologize. Never say the data “is not retrieving” or “is not available in a retrievable format”.
+Say the benchmark does not hold something only when the question catalog has no question covering the topic, or the question exists but none of its answer options matches what was asked. If a tool returns an error, do not describe it.`
 
 // Added to both tiers. Figures that break these rules are caught by the check before the answer is sent.
 const FIGURE_RULES = `Figure rules, checked before your answer is sent:
@@ -239,7 +252,10 @@ const TOOLS: Anthropic.Tool[] = [
     input_schema: {
       type: "object",
       properties: {
-        q_code: { type: "string", description: "Exactly one question code from get_question_catalog." },
+        q_code: {
+          type: "string",
+          description: "Exactly one q_code from get_question_catalog, passed exactly as given, character for character.",
+        },
         p_industry: industryProp,
         p_region: regionProp,
         p_size: sizeProp,
@@ -319,7 +335,7 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: "get_question_catalog",
     description:
-      `The questions in the ${SURVEY_YEAR} benchmark: question code, question label and answer options. Call this first whenever you do not know the code to pass to get_breakdown.`,
+      `The questions in the ${SURVEY_YEAR} benchmark: q_code, question label and answer options. Call this first whenever you do not know the code to pass to get_breakdown. Pass q_code to get_breakdown exactly as given here, character for character; some codes are short (for example Q49) and some are the full question wording.`,
     input_schema: { type: "object", properties: {} },
   },
 ]
@@ -476,6 +492,22 @@ function pipelineRowView(row: PipelineRow): Record<string, unknown> {
   return out
 }
 
+// Built from the same function get_breakdown reads, so every q_code it lists is one get_breakdown matches.
+let catalogCache: { at: number; questions: CatalogQuestion[] } | null = null
+
+async function loadCatalog(supabase: SessionClient): Promise<{ questions: CatalogQuestion[] } | { error: string }> {
+  if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return { questions: catalogCache.questions }
+  const { data, error } = await supabase.rpc("get_premium_breakdown_core", {
+    p_year: SURVEY_YEAR,
+    ...segmentFilters({}),
+  })
+  if (error) return { error: error.message }
+  const questions = catalogFromBreakdown(data)
+  if (questions.length === 0) return { error: "The question catalog came back empty." }
+  catalogCache = { at: Date.now(), questions }
+  return { questions }
+}
+
 async function runTool(
   name: string,
   input: ToolInput,
@@ -491,22 +523,23 @@ async function runTool(
     }
 
     case "get_breakdown": {
-      const code = pickText(input.q_code)?.toUpperCase() ?? null
+      const ref = pickText(input.q_code)
+      const want = ref ? normalizeRef(ref) : null
       const { data, error } = await supabase.rpc("get_premium_breakdown_core", {
         p_year: SURVEY_YEAR,
         ...segmentFilters(input),
       })
       if (error) return { error: error.message }
       const rows = Array.isArray(data) ? (data as Record<string, unknown>[]) : []
-      const matched = code
-        ? rows.filter(
-            (r) => String(r.q_code ?? "").toUpperCase() === code || String(r.question_key ?? "").toUpperCase() === code,
-          )
+      const matchOn = (field: string) => rows.filter((r) => r[field] != null && normalizeRef(String(r[field])) === want)
+      // q_code first, then the question wording. question_key last, for the vendor routing hint.
+      const matched = want
+        ? ([matchOn("q_code"), matchOn("question_label"), matchOn("question_key")].find((m) => m.length > 0) ?? [])
         : []
       if (matched.length === 0) {
         return {
-          error: code
-            ? `No question has the code ${code}. Call get_question_catalog and pass exactly one q_code from it.`
+          error: ref
+            ? `No question matches the code “${ref}”. Call get_question_catalog and pass exactly one q_code from it, character for character.`
             : "Pass exactly one q_code. Call get_question_catalog first if you do not know it.",
         }
       }
@@ -540,6 +573,8 @@ async function runTool(
     case "get_opportunity_signals": {
       if (categories.length === 0) {
         return {
+          // A setup message for the vendor to act on, not a failed lookup.
+          setup_required: true,
           error:
             "Onboarding service categories are not set yet. The vendor needs to save their service categories on the dashboard before opportunity signals can be calculated.",
         }
@@ -601,16 +636,8 @@ async function runTool(
     }
 
     case "get_question_catalog": {
-      const { data, error } = await supabase.rpc("get_question_catalog", { p_year: SURVEY_YEAR })
-      const catalog = error ? [] : shapeCatalog(data)
-      if (catalog.length > 0) return { survey_year: SURVEY_YEAR, questions: catalog }
-      // Unreadable catalog: list the questions get_breakdown itself returns, so the codes always match.
-      const fallback = await supabase.rpc("get_premium_breakdown_core", {
-        p_year: SURVEY_YEAR,
-        ...segmentFilters({}),
-      })
-      if (fallback.error) return { error: (error ?? fallback.error).message }
-      return { survey_year: SURVEY_YEAR, questions: shapeCatalog(fallback.data) }
+      const catalog = await loadCatalog(supabase)
+      return "error" in catalog ? catalog : { survey_year: SURVEY_YEAR, questions: catalog.questions }
     }
 
     default:
@@ -689,10 +716,11 @@ function fixSegmentClaims(text: string, unknown: SegmentDimension[]): string {
   return stripped.includes("on record") ? stripped : `${lead}\n\n${stripped}`
 }
 
+// Any wording of the offer, with or without "CBIQ" and "also", so a model-written copy is never left beside ours.
 const PROVIDER_SENTENCE =
-  /[ \t]*[^.\n]*\bCBIQ can also (?:send you a list of|introduce you to)\b[^.\n]*(?:\.|$)/gi
+  /[ \t]*[^.\n]*\b(?:send you a list of|introduce you to)\b[^.\n]*(?:[.!]+|$)/gi
 
-/** Removes any provider offer sentence, then adds the one matching the attached service area. */
+/** Removes every provider offer sentence, then adds the matching one once, as the last sentence. */
 function syncProviderSentence(text: string, area: PartnerServiceArea | undefined): string {
   const cleaned = text.replace(PROVIDER_SENTENCE, "").replace(/\n{3,}/g, "\n\n").trim()
   if (!area) return cleaned
@@ -738,12 +766,17 @@ async function classifyProviderQuestion(
   }
 }
 
-/** Em and en dashes become ", " except inside number ranges, which keep a plain hyphen. */
+/**
+ * Em dashes, en dashes and " - " used as a dash become ", ". Number ranges keep a plain hyphen;
+ * hyphens inside words and "- " list bullets at the start of a line are left alone.
+ */
 function sanitizeAnswer(text: string): string {
   return text
     .replace(/([\d%kKmM])[ \t]*[\u2013\u2014][ \t]*([$€£]?\d)/g, "$1-$2")
+    .replace(/([\d%kKmM])[ \t]+-[ \t]+([$€£]?\d)/g, "$1-$2")
     .replace(/(^|\n)[ \t]*[\u2013\u2014][ \t]*/g, "$1")
     .replace(/[ \t]*[\u2013\u2014][ \t]*/g, ", ")
+    .replace(/(\S)[ \t]+-[ \t]+(?=\S)/g, "$1, ")
     .replace(/,(\s*,)+/g, ",")
     .replace(/,\s*([.;:!?)])/g, "$1")
     .replace(/[ \t]*\(\s*Q\d+[a-z]?\s*\)/gi, "")
@@ -754,8 +787,24 @@ function stripCustomAnalysis(text: string): string {
   return text
     .split(CUSTOM_ANALYSIS_SENTENCE)
     .join("")
-    .replace(/[^.\n]*custom analysis[^.\n]*\.\s*/gi, "")
+    .replace(/[ \t]*[^.\n]*\b(?:custom analysis|using the link below)\b[^.\n]*(?:[.!]+|$)\s*/gi, "")
+    .replace(/\n{3,}/g, "\n\n")
     .trim()
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v)
+
+/** A lookup failure. Setup messages for the vendor, such as unsaved service categories, are not failures. */
+const isFailedLookup = (result: unknown) =>
+  isRecord(result) && typeof result.error === "string" && result.setup_required !== true
+
+/** Keeps the first LOGGED_ROW_CAP entries of a result list, or of each list inside a result object. */
+function capForLog(result: unknown): unknown {
+  if (Array.isArray(result)) return result.slice(0, LOGGED_ROW_CAP)
+  if (!isRecord(result)) return result
+  return Object.fromEntries(
+    Object.entries(result).map(([key, v]) => [key, Array.isArray(v) ? v.slice(0, LOGGED_ROW_CAP) : v]),
+  )
 }
 
 // Safety net for corporate replies that say the data is not collected but skipped offer_peer_question.
@@ -840,6 +889,7 @@ export async function POST(request: Request) {
   const facts = tier === "premium" ? await memberFacts(supabase) : null
   const system = [
     baseSystem,
+    ANSWER_RULES,
     FIGURE_RULES,
     signalsAllowed ? SIGNAL_TOOL_RULES : null,
     resultsPending ? RESULTS_PENDING_RULE : null,
@@ -879,6 +929,8 @@ export async function POST(request: Request) {
 
   const encoder = new TextEncoder()
   const toolsCalled: { tool: string; args: ToolInput }[] = []
+  // Every data tool result from this exchange. Figures in the answer must appear here.
+  const toolResults: { tool: string; args: ToolInput; result: unknown }[] = []
   let tokensIn = 0
   let tokensOut = 0
   let answer = ""
@@ -898,6 +950,7 @@ export async function POST(request: Request) {
       question,
       answer: answer.trim(),
       tools_called: toolsCalled,
+      tool_results: toolResults.map((t) => ({ tool: t.tool, args: t.args, result: capForLog(t.result) })),
       tokens_in: tokensIn,
       tokens_out: tokensOut,
     })
@@ -911,8 +964,6 @@ export async function POST(request: Request) {
       let dataCalls = 0
       let failed = false
       const signals: AskSignals = {}
-      // Every data tool result from this exchange. Figures in the answer must appear here.
-      const toolResults: unknown[] = []
 
       const runLoop = async (maxTurns: number, maxDataCalls: number): Promise<string> => {
         let finalText = ""
@@ -975,7 +1026,7 @@ export async function POST(request: Request) {
             } catch (err) {
               result = { error: err instanceof Error ? err.message : "Tool failed." }
             }
-            toolResults.push(result)
+            toolResults.push({ tool: use.name, args, result })
             results.push({ type: "tool_result", tool_use_id: use.id, content: JSON.stringify(result) })
           }
           messages.push({ role: "user", content: results })
@@ -986,7 +1037,19 @@ export async function POST(request: Request) {
         const cleaned = sanitizeAnswer(text)
         return facts ? fixSegmentClaims(cleaned, facts.unknown) : cleaned
       }
-      const unverifiedIn = (text: string) => findUnverifiedFigures(text, allowedFigures(toolResults, question))
+      const unverifiedIn = (text: string) =>
+        findUnverifiedFigures(
+          text,
+          allowedFigures(
+            toolResults.map((t) => t.result),
+            question,
+          ),
+        )
+      // A lookup failed and no other data lookup returned figures, so the reply cannot be "no data".
+      const retrievalFailed = (text: string) =>
+        toolResults.some((t) => isFailedLookup(t.result)) &&
+        !toolResults.some((t) => t.tool !== "get_question_catalog" && !isFailedLookup(t.result)) &&
+        !hasPercentFigure(text)
 
       try {
         answer = cleanAnswer(await runLoop(MAX_TURNS, MAX_TOOL_CALLS))
@@ -1008,6 +1071,14 @@ export async function POST(request: Request) {
             answer = UNVERIFIED_MESSAGE
           }
         }
+        if (answer !== UNVERIFIED_MESSAGE && retrievalFailed(answer)) {
+          const errors = toolResults
+            .filter((t) => isFailedLookup(t.result))
+            .map((t) => ({ tool: t.tool, args: t.args, error: (t.result as { error: string }).error }))
+          console.error("[ask-cbiq] retrieval failed:", { question, errors })
+          toolsCalled.push({ tool: "retrieval:failed", args: { errors } })
+          answer = RETRIEVAL_FAILED_MESSAGE
+        }
       } catch (err) {
         console.error("[ask-cbiq] model error:", err)
         failed = true
@@ -1015,8 +1086,10 @@ export async function POST(request: Request) {
       }
 
       try {
-        // The fallback message goes out exactly as written, with no buttons attached.
-        if (answer === UNVERIFIED_MESSAGE) failed = true
+        // The fallback messages go out exactly as written, with no buttons attached.
+        if (answer === UNVERIFIED_MESSAGE || answer === RETRIEVAL_FAILED_MESSAGE) failed = true
+        // The custom analysis link sits under the buttons; the answer text never repeats it.
+        if (!failed) answer = stripCustomAnalysis(answer)
 
         // Provider safety net runs first; when it attaches a list offer, the peer safety net is skipped.
         if (!failed && signalsAllowed && !signals.partnerIntro && answer) {
@@ -1055,7 +1128,6 @@ export async function POST(request: Request) {
             console.error("[ask-cbiq] peer question safety net failed:", err)
           }
         }
-        if (signals.peerQuestion) answer = stripCustomAnalysis(answer)
         if (!answer) {
           answer = failed
             ? "Sorry, something went wrong. Please try again."
@@ -1092,6 +1164,7 @@ async function logExchange(row: {
   question: string
   answer: string
   tools_called: { tool: string; args: ToolInput }[]
+  tool_results: { tool: string; args: ToolInput; result: unknown }[]
   tokens_in: number
   tokens_out: number
 }) {
