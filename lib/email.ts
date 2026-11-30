@@ -52,6 +52,7 @@ export async function sendEmail({
 }
 
 export interface BatchEmail {
+  from?: string
   to: string
   subject: string
   html: string
@@ -75,7 +76,7 @@ export async function sendEmailBatch(messages: BatchEmail[]): Promise<{ sent: nu
     try {
       const { error } = await resend.batch.send(
         chunk.map((m) => ({
-          from: FROM_ADDRESS,
+          from: m.from ?? FROM_ADDRESS,
           to: m.to,
           subject: m.subject,
           html: m.html,
