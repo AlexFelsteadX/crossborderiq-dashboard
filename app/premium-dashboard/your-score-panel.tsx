@@ -2,12 +2,23 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { ArrowUp, ChevronDown, Loader2, Lock } from "lucide-react"
+import {
+  ArrowRight,
+  ArrowUp,
+  ChevronDown,
+  Loader2,
+  Lock,
+  MessageSquareText,
+  SlidersHorizontal,
+  TrendingUp,
+  Users,
+  type LucideIcon,
+} from "lucide-react"
 import { LockedPanel, UNLOCK_HREF } from "@/components/dashboard/locked-panel"
 import { InfoExplainer } from "@/components/dashboard/info-explainer"
 import { MMI_BANDS, mmiBand } from "@/lib/scoring"
 import { PREMIUM_EXPLAINERS } from "@/lib/premium-explainers"
-import { GapAnalysisPanel } from "./gap-analysis-panel"
+import { GapAnalysisPanel, ResultsPendingNotice } from "./gap-analysis-panel"
 import { BenchmarkStepper } from "./benchmark-stepper"
 
 export interface MySummary {
@@ -563,16 +574,90 @@ function ComponentTiles({ s, isFree }: { s: MySummary; isFree: boolean }) {
   )
 }
 
+export type ExploreTarget = "trends" | "explore" | "ask" | "community"
+
+const EXPLORE_LINKS: { id: ExploreTarget; label: string; description: string; icon: LucideIcon }[] = [
+  { id: "trends", label: "Trends", description: "See how the market has moved year on year.", icon: TrendingUp },
+  {
+    id: "explore",
+    label: "Explore the Benchmark",
+    description: "Filter by region, industry, company size, assignee population size and technology status.",
+    icon: SlidersHorizontal,
+  },
+  {
+    id: "ask",
+    label: "Ask CBIQ",
+    description: "Ask a question and get an answer from the benchmark data.",
+    icon: MessageSquareText,
+  },
+  {
+    id: "community",
+    label: "Community",
+    description: "See what other leaders are asking and add your answer.",
+    icon: Users,
+  },
+]
+
+function ExploreWhileYouWait({
+  targets,
+  onExplore,
+}: {
+  targets: ExploreTarget[]
+  onExplore: (target: ExploreTarget) => void
+}) {
+  const links = EXPLORE_LINKS.filter((l) => targets.includes(l.id))
+  if (links.length === 0) return null
+  return (
+    <div className="mt-8 border-t border-primary/20 pt-8">
+      <h3 className="text-xl font-bold text-slate-100 mb-1">Explore while you wait</h3>
+      <p className="text-sm text-slate-400 mb-5">Your Premium access is already active. Here is what you can use now.</p>
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {links.map((l) => {
+          const Icon = l.icon
+          return (
+            <li key={l.id} className="flex">
+              <button
+                type="button"
+                onClick={() => onExplore(l.id)}
+                className="group flex w-full flex-col rounded-xl border border-primary/30 bg-primary/[0.06] p-5 text-left shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/60 hover:bg-primary/10 hover:shadow-lg hover:shadow-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+              >
+                <span className="mb-4 inline-flex h-10 w-10 items-center justify-center rounded-lg bg-primary/15 text-primary transition-colors group-hover:bg-primary/25">
+                  <Icon className="h-5 w-5" aria-hidden="true" />
+                </span>
+                <span className="text-base font-semibold text-slate-100">{l.label}</span>
+                <span className="mt-1 text-sm leading-relaxed text-slate-400">{l.description}</span>
+                <span className="mt-auto flex items-center justify-end gap-1 pt-4 text-sm font-medium text-primary">
+                  Open
+                  <ArrowRight
+                    className="h-4 w-4 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none"
+                    aria-hidden="true"
+                  />
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 export function YourScorePanel({
   summary,
   loading,
   onRefresh,
   isFree = false,
+  surveyCompleted = false,
+  exploreTargets = [],
+  onExplore,
 }: {
   summary: MySummary | null
   loading: boolean
   onRefresh: () => Promise<unknown>
   isFree?: boolean
+  surveyCompleted?: boolean
+  exploreTargets?: ExploreTarget[]
+  onExplore?: (target: ExploreTarget) => void
 }) {
   const [justScored, setJustScored] = useState(false)
 
@@ -591,10 +676,21 @@ export function YourScorePanel({
     )
   }
 
+  const noLinkedScore = !summary.has_data || summary.my_score == null
+  const resultsPending = surveyCompleted && noLinkedScore
+
   return (
     <>
-      <HeroCard s={summary} justScored={justScored} onSubmitted={handleSubmitted} isFree={isFree} />
-      <GapAnalysisPanel suppressEmptyState={!summary.has_data || summary.my_score == null} locked={isFree} />
+      {resultsPending ? (
+        <section className="rounded-xl border border-primary/20 bg-brand-navy-2/70 p-6 md:p-8 mb-8 shadow-sm">
+          <ResultsPendingNotice />
+          {onExplore && <ExploreWhileYouWait targets={exploreTargets} onExplore={onExplore} />}
+          <SourceLine s={summary} isFree={isFree} />
+        </section>
+      ) : (
+        <HeroCard s={summary} justScored={justScored} onSubmitted={handleSubmitted} isFree={isFree} />
+      )}
+      <GapAnalysisPanel suppressEmptyState={noLinkedScore} locked={isFree} surveyCompleted={surveyCompleted} />
       <ScoreComponentsSection s={summary} isFree={isFree} />
     </>
   )

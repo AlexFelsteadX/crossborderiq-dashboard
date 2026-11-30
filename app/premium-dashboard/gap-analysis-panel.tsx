@@ -193,16 +193,36 @@ function Skeleton() {
 export const LOCKED_GAPS_DESCRIPTION =
   "Your own answers compared with leaders like you, question by question, with severity ratings and an AI-written brief."
 
+export function ResultsPendingNotice({ headingLevel = "h2" }: { headingLevel?: "h2" | "h3" }) {
+  const Heading = headingLevel
+  return (
+    <div className="text-center py-6" role="status">
+      <Heading className="text-xl font-bold text-slate-100 mb-2">Your results are on their way</Heading>
+      <p className="text-slate-400 max-w-xl mx-auto">
+        Your survey answers are being reviewed by our team before they join the benchmark. Your score and gap analysis
+        will appear here once that is done, and we will email you when they are ready, usually within one working day.
+      </p>
+    </div>
+  )
+}
+
 export function GapAnalysisPanel({
   suppressEmptyState = false,
   locked = false,
-}: { suppressEmptyState?: boolean; locked?: boolean } = {}) {
+  surveyCompleted = false,
+}: { suppressEmptyState?: boolean; locked?: boolean; surveyCompleted?: boolean } = {}) {
   // Free tier never mounts the fetching panel, so the gap APIs are not called.
   if (locked) return <LockedPanel title="Your Gaps, Explained" description={LOCKED_GAPS_DESCRIPTION} />
-  return <GapAnalysisPanelContent suppressEmptyState={suppressEmptyState} />
+  return <GapAnalysisPanelContent suppressEmptyState={suppressEmptyState} surveyCompleted={surveyCompleted} />
 }
 
-function GapAnalysisPanelContent({ suppressEmptyState }: { suppressEmptyState: boolean }) {
+function GapAnalysisPanelContent({
+  suppressEmptyState,
+  surveyCompleted,
+}: {
+  suppressEmptyState: boolean
+  surveyCompleted: boolean
+}) {
   const { data, error, isLoading, isValidating, mutate } = useSWR<GapBriefResponse>("/api/gap-brief", fetcher, {
     revalidateOnFocus: false,
   })
@@ -251,6 +271,19 @@ function GapAnalysisPanelContent({ suppressEmptyState }: { suppressEmptyState: b
   }
 
   if (!data.hasResponse) {
+    if (surveyCompleted) {
+      return shell(
+        <div>
+          <h2 className="text-xl font-bold text-slate-100 mb-2 text-center flex items-center justify-center gap-2">
+            Your Gaps, Explained
+            <PremiumInfo id="gapsPanel" />
+          </h2>
+          <p className="text-slate-400 max-w-xl mx-auto text-center" role="status">
+            Your gap analysis will appear here with your score, once your survey answers have been reviewed.
+          </p>
+        </div>,
+      )
+    }
     if (suppressEmptyState) return null
     return shell(
       <div className="text-center py-6">

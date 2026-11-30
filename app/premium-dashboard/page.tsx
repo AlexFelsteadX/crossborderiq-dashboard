@@ -2,6 +2,7 @@ import { checkTierAccess, dashboardPathForTier } from "@/lib/tier-access"
 import { redirect } from "next/navigation"
 import { TierLockedScreen } from "@/components/tier-locked-screen"
 import { createClient } from "@/lib/supabase/server"
+import { hasRecentSurveyCompletion } from "@/lib/survey-pending"
 import type { PublicFlagshipStat } from "@/lib/flagship-stats"
 import { PremiumDashboardClient } from "./client"
 
@@ -49,5 +50,9 @@ export default async function PremiumDashboardPage() {
     }
   }
 
-  return <PremiumDashboardClient isFreeTier={isFreeTier} flagshipStats={flagshipStats} />
+  const surveyCompleted = await hasRecentSurveyCompletion(access.user)
+
+  return (
+    <PremiumDashboardClient isFreeTier={isFreeTier} flagshipStats={flagshipStats} surveyCompleted={surveyCompleted} />
+  )
 }
