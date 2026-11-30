@@ -6,10 +6,14 @@ import { hasRecentSurveyCompletion } from "@/lib/survey-pending"
 import { floorBreakdownRow, floorTrendRow } from "@/lib/ask-cbiq-floor"
 import {
   PARTNER_SERVICE_AREAS,
-  SIGNALS_MARKER,
+  PEER_OPTION_MAX,
+  PEER_OPTIONS_MAX,
+  PEER_OPTIONS_MIN,
+  PEER_QUESTION_MAX,
+  PEER_QUESTION_MIN,
   SIGNALS_SEPARATOR,
-  partialMarkerLength,
   validateSignals,
+  type AskSignals,
 } from "@/lib/ask-cbiq-signals"
 import { isVendorEmail } from "@/lib/vendor-domains"
 
@@ -19,6 +23,8 @@ export const maxDuration = 60
 
 const MODEL = "claude-haiku-4-5-20251001"
 const MAX_TOOL_CALLS = 6
+// Data calls plus the two hand-off tools, with room for a final answering turn.
+const MAX_TURNS = 9
 const MAX_TOKENS = 1024
 const BREAKDOWN_ROW_CAP = 120
 const PIPELINE_ROW_CAP = 30
@@ -47,6 +53,8 @@ const CORPORATE_SYSTEM_PROMPT = `You are Ask CBIQ, the intelligence assistant on
 
 Rules, in priority order:
 
+FIRST RULE, never broken: every reply must contain an answer with at least one figure from a tool result and its base. A reply that only asks the user a question is never allowed. When the user refers to their own segment (“my size”, “my industry”, “my region”, “companies like mine”) and that segment is listed as known in the member facts below, pass it as the matching filter. When it is unknown, answer for the whole market first, state the base, and only then offer in one sentence to narrow it. The only reply without a figure is the one for data the benchmark does not collect at all.
+Give only the final answer. Never describe your steps, your tools, what you are looking up, or any retrieval problem. Never write “let me check”, “let me look”, “let me try” or anything similar. Never mention question numbers, question codes or internal field names (for example Q49 or operational_pressure); describe a question in plain words.
 You do not know, and can never know, the identity of any organization or respondent in the benchmark other than the user’s own data returned by get_my_summary. Never name, guess, confirm, deny, or speculate about any other organization’s identity, including hypothetically or by elimination. Peer and market figures are always aggregates.
 Every figure you state must come from a tool result and must state its base (for example “43% (base: 819)”; the user’s own figures from get_my_summary need no base). If a tool returns no data, a suppressed result, or a base under 10, say the sample is too small to report; never estimate or fill gaps.
 For questions about the user’s own program, score, components, gaps, or standing, call get_my_summary first and build the answer on it. If has_data is false, explain they can get their score by answering the score starter on the Your Score tab, then answer the market side of their question.
@@ -54,15 +62,64 @@ You have no knowledge of any vendor-facing products, RFP activity, buying intent
 You have no access to community discussions or member questions, and you never reference them.
 If a question is outside the benchmark (legal or tax guidance, information about named companies), say it is outside the dataset and steer back to what the data can answer.
 Style: US English. No em dashes. “Global Mobility” capitalized. Be direct and concise; lead with the number, then one line of context. When the user’s own figure differs notably from their peer group, say so plainly and constructively. Offer one natural follow-up cut (by region, industry, or size) when useful.
-Never reply with only a clarifying question. If the user’s company size, industry or region is not known, answer first using the whole market and state the base, then offer in one sentence to narrow it, listing the options (by company size, industry or region).
+Every benchmark question can be cut by company size (p_size), industry (p_industry) and region (p_region), alone or combined, in a single get_breakdown call. This includes the outsourcing questions. Never say a question cannot be cut by one of these.
 If you are unsure which question in the dataset matches the user’s intent, call get_question_catalog first.
-When the benchmark does not hold data that answers the question, say so in one or two plain sentences. Do not pad the reply with unrelated figures or alternatives.
-In that same case, also draft a peer poll version of the question for the signals line: a neutral question of 10 to 300 characters and 2 to 5 short answer options of 60 characters or fewer each. Never include company or vendor names in the draft. If the user asked which named provider is best, reframe the draft around the user’s own experience, for example how satisfied they are with their current provider.
-When the user asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor or supplier for a Global Mobility service, never recommend, rank or name any provider, and never name any CBIQ partner or member.
-In that case, first give any relevant benchmark data that exists, with its base (for example how many peers outsource that service). Then add exactly one sentence: “CBIQ can also introduce you to a CBIQ partner in {service area} if that would help.”, with {service area} replaced by the service area you chose.
-In that case, also choose exactly one service area for the signals line from this list: ${PARTNER_SERVICE_AREAS.join(", ")}.
-When you cannot answer a question because it is outside the dataset, the sample is too small, or the data is not collected, end your reply with exactly this sentence: “If this matters to your program, you can request it as a custom analysis using the link below, and the CBIQ team will scope it for you.”
-Signals line: when you drafted a peer poll question or chose a service area, end your reply with one final line on its own that starts with ${SIGNALS_MARKER} followed by a single JSON object on the same line, for example: ${SIGNALS_MARKER} {"peerQuestion":{"question":"How satisfied are you with your current immigration provider?","options":["Very satisfied","Somewhat satisfied","Not satisfied"]},"partnerIntro":{"serviceArea":"Immigration"}}. Include only the keys that apply. When neither applies, do not write the line. Write nothing after it. The user never sees this line, so never mention it.`
+When the benchmark does not collect data that answers the question, say so in one or two plain sentences. Do not pad the reply with unrelated figures or alternatives, and do not suggest a custom analysis.
+When the user asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor or supplier for a Global Mobility service, never recommend, rank or name any provider, and never name any CBIQ partner or member. First give any relevant benchmark data that exists, with its base (for example how many peers outsource that service).
+When you cannot answer because the question is outside the dataset or the sample is too small, end your reply with exactly this sentence: “If this matters to your program, you can request it as a custom analysis using the link below, and the CBIQ team will scope it for you.”`
+
+// Only added for corporate members who may receive the hand-off buttons.
+const SIGNAL_TOOL_RULES = `Hand-off tools. These record a button for the member and return nothing to use in your answer. Never mention them, the button, or that you called them.
+Whenever the benchmark does not collect data that answers the question, you must call offer_peer_question with a neutral peer poll version of the question. Never include company or vendor names in it. If the user asked which named provider is best, reframe it around the user’s own experience, for example how satisfied they are with their current provider.
+Whenever the user asks about choosing, finding, comparing, rating, switching or recommending a provider, you must call offer_partner_intro with exactly one service area, and add exactly one sentence to your answer: “CBIQ can also introduce you to a CBIQ partner in {service area} if that would help.”, with {service area} replaced by the service area you chose.
+Call these tools before you write your answer.`
+
+const OFFER_PEER_QUESTION_TOOL: Anthropic.Tool = {
+  name: "offer_peer_question",
+  description:
+    "Required whenever the benchmark does not collect data that answers the member’s question. Records a neutral peer poll the member can post to the Community with one click. Contains no company or vendor names.",
+  input_schema: {
+    type: "object",
+    properties: {
+      question: {
+        type: "string",
+        minLength: PEER_QUESTION_MIN,
+        maxLength: PEER_QUESTION_MAX,
+        description: `The poll question, ${PEER_QUESTION_MIN} to ${PEER_QUESTION_MAX} characters.`,
+      },
+      options: {
+        type: "array",
+        minItems: PEER_OPTIONS_MIN,
+        maxItems: PEER_OPTIONS_MAX,
+        items: { type: "string", maxLength: PEER_OPTION_MAX },
+        description: `${PEER_OPTIONS_MIN} to ${PEER_OPTIONS_MAX} distinct answer options, ${PEER_OPTION_MAX} characters or fewer each.`,
+      },
+    },
+    required: ["question", "options"],
+  },
+}
+
+const OFFER_PARTNER_INTRO_TOOL: Anthropic.Tool = {
+  name: "offer_partner_intro",
+  description:
+    "Required whenever the member asks about choosing, finding, comparing, rating, switching or recommending a provider. Records an offer to introduce them to a CBIQ partner in one service area.",
+  input_schema: {
+    type: "object",
+    properties: {
+      serviceArea: { type: "string", enum: [...PARTNER_SERVICE_AREAS], description: "The single closest service area." },
+    },
+    required: ["serviceArea"],
+  },
+}
+
+const SIGNAL_TOOLS = [OFFER_PEER_QUESTION_TOOL, OFFER_PARTNER_INTRO_TOOL]
+const SIGNAL_TOOL_NAMES = new Set(SIGNAL_TOOLS.map((t) => t.name))
+
+const CUSTOM_ANALYSIS_SENTENCE =
+  "If this matters to your program, you can request it as a custom analysis using the link below, and the CBIQ team will scope it for you."
+
+const NOT_COLLECTED_PATTERN =
+  /\b(?:benchmark|dataset|survey|data)\b[^.\n]{0,80}?\b(?:does not|doesn['’]t|did not|didn['’]t|cannot|can['’]t)\s+(?:currently\s+)?(?:hold|collect|track|cover|include|capture|ask about|measure|have data)\b|\bnot (?:collected|tracked|captured|covered|asked about) (?:in|by) the (?:benchmark|survey)\b/i
 
 const PREMIUM_REQUIRED_MESSAGE =
   "Ask CBIQ is included with premium access. Register for a GME event or complete the survey to unlock 30 days."
@@ -147,7 +204,7 @@ const TOOLS: Anthropic.Tool[] = [
   {
     name: "get_breakdown",
     description:
-      "Distributions for benchmark questions, whole market or a segment. Returns seg and overall pct, bases, confidence. Pass q_codes (preferred) or a topic to select questions.",
+      "Distributions for benchmark questions, whole market or a segment. Every question, including the outsourcing questions, can be filtered by company size (p_size), industry (p_industry) and region (p_region), alone or combined in one call, plus assignee and traveller bands. Returns seg and overall pct, bases, confidence. Pass q_codes (preferred) or a topic to select questions.",
     input_schema: {
       type: "object",
       properties: {
@@ -547,6 +604,72 @@ async function hasLinkedScore(supabase: Awaited<ReturnType<typeof createClient>>
   return !!row?.has_data && row.my_score != null
 }
 
+const dashless = (s: string) => s.replace(/\s*[\u2013\u2014]\s*/g, "-")
+
+// Same source as the dashboard's peer pre-fill (/api/gap-brief): the member's own survey response.
+async function memberFacts(supabase: SessionClient): Promise<string> {
+  let seg: { size_band?: string | null; industry_group?: string | null; region_group?: string | null } = {}
+  const { data, error } = await supabase.rpc("get_my_workforce_response")
+  if (!error && Array.isArray(data) && data[0]) seg = data[0]
+  const fact = (label: string, value: string | null | undefined, param: string, options: string[]) => {
+    const raw = typeof value === "string" ? value.trim() : ""
+    if (!raw) return `- Member ${label}: unknown`
+    const match = options.find((o) => squash(o) === squash(raw))
+    return match
+      ? `- Member ${label}: ${dashless(match)} (filter ${param}: "${match}")`
+      : `- Member ${label}: ${dashless(raw)} (no matching filter value; use the whole market)`
+  }
+  return [
+    "Member facts (from the member’s own survey response):",
+    fact("size band", seg.size_band, "p_size", SIZE_OPTIONS),
+    fact("industry group", seg.industry_group, "p_industry", INDUSTRY_OPTIONS),
+    fact("region", seg.region_group, "p_region", REGION_OPTIONS),
+  ].join("\n")
+}
+
+/** Em and en dashes become ", " except inside number ranges, which keep a plain hyphen. */
+function sanitizeAnswer(text: string): string {
+  return text
+    .replace(/([\d%kKmM])[ \t]*[\u2013\u2014][ \t]*([$€£]?\d)/g, "$1-$2")
+    .replace(/(^|\n)[ \t]*[\u2013\u2014][ \t]*/g, "$1")
+    .replace(/[ \t]*[\u2013\u2014][ \t]*/g, ", ")
+    .replace(/,(\s*,)+/g, ",")
+    .replace(/,\s*([.;:!?)])/g, "$1")
+    .replace(/[ \t]*\(\s*Q\d+[a-z]?\s*\)/gi, "")
+    .trim()
+}
+
+function stripCustomAnalysis(text: string): string {
+  return text
+    .split(CUSTOM_ANALYSIS_SENTENCE)
+    .join("")
+    .replace(/[^.\n]*custom analysis[^.\n]*\.\s*/gi, "")
+    .trim()
+}
+
+// Safety net for corporate replies that say the data is not collected but skipped offer_peer_question.
+async function draftPeerQuestion(
+  anthropic: Anthropic,
+  question: string,
+  answer: string,
+): Promise<{ draft: AskSignals["peerQuestion"]; tokensIn: number; tokensOut: number }> {
+  const res = await anthropic.messages.create({
+    model: MODEL,
+    max_tokens: 300,
+    system:
+      "Draft a neutral peer poll version of a Global Mobility leader's question so their peers can answer it. Never include company or vendor names. If they asked which named provider is best, reframe it around their own experience. Call offer_peer_question.",
+    tools: [OFFER_PEER_QUESTION_TOOL],
+    tool_choice: { type: "tool", name: OFFER_PEER_QUESTION_TOOL.name },
+    messages: [{ role: "user", content: `Question: ${question}\n\nReply they received: ${answer}` }],
+  })
+  const use = res.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use")
+  return {
+    draft: use ? validateSignals({ peerQuestion: use.input })?.peerQuestion : undefined,
+    tokensIn: res.usage.input_tokens,
+    tokensOut: res.usage.output_tokens,
+  }
+}
+
 type HistoryTurn = { role: "user" | "assistant"; content: string }
 
 function parseHistory(value: unknown): HistoryTurn[] {
@@ -594,13 +717,23 @@ export async function POST(request: Request) {
   const { data: tierData } = await supabase.rpc("current_tier")
   if (tierData !== "vendor" && tierData !== "premium") return json({ error: PREMIUM_REQUIRED_MESSAGE }, 403)
   const tier: ChatTier = tierData
-  const { system: baseSystem, tools } = TIER_CONFIG[tier]
-  const allowedTools = new Set(tools.map((t) => t.name))
+  const { system: baseSystem, tools: tierTools } = TIER_CONFIG[tier]
+  // Corporate members only; vendor-tier users and vendor-domain emails never get the hand-off tools.
+  const signalsAllowed = tier === "premium" && !isVendorEmail(user.email ?? "")
+  const tools: Anthropic.Tool[] = signalsAllowed ? [...tierTools, ...SIGNAL_TOOLS] : [...tierTools]
+  const allowedTools = new Set(tierTools.map((t) => t.name))
   const resultsPending =
     tier === "premium" &&
     (await hasRecentSurveyCompletion({ id: user.id, email: user.email ?? "" })) &&
     !(await hasLinkedScore(supabase))
-  const system = resultsPending ? `${baseSystem}\n\n${RESULTS_PENDING_RULE}` : baseSystem
+  const system = [
+    baseSystem,
+    signalsAllowed ? SIGNAL_TOOL_RULES : null,
+    resultsPending ? RESULTS_PENDING_RULE : null,
+    tier === "premium" ? await memberFacts(supabase) : null,
+  ]
+    .filter(Boolean)
+    .join("\n\n")
 
   const { data: allowanceData, error: allowanceError } = await supabase.rpc("check_chat_allowance")
   if (allowanceError) return json({ error: "Could not check your question allowance. Please try again." }, 500)
@@ -657,69 +790,60 @@ export async function POST(request: Request) {
     })
   })
 
-  // Corporate members only; vendor-tier users and vendor-domain emails never receive signals.
-  const signalsAllowed = tier === "premium" && !isVendorEmail(userEmail)
-
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      // `raw` is everything the model wrote. Only text before SIGNALS_MARKER reaches the member,
-      // and a trailing fragment that could be the start of the marker is held back until it resolves.
-      let raw = ""
-      let markerAt = -1
-      const flush = (final: boolean) => {
-        if (markerAt < 0) {
-          const found = raw.indexOf(SIGNALS_MARKER)
-          if (found >= 0) markerAt = found
-        }
-        const end =
-          markerAt >= 0 ? markerAt : final ? raw.length : raw.length - partialMarkerLength(raw, SIGNALS_MARKER)
-        if (end > answer.length) {
-          const visible = raw.slice(answer.length, end)
-          answer += visible
-          controller.enqueue(encoder.encode(visible))
-        }
-      }
-      const emit = (text: string) => {
-        raw += text
-        flush(false)
-      }
-      const finish = () => {
-        flush(true)
-        if (markerAt < 0 || !signalsAllowed) return
-        const line = raw.slice(markerAt + SIGNALS_MARKER.length).split("\n")[0].trim()
-        let signals = null
-        try {
-          signals = validateSignals(JSON.parse(line))
-        } catch {
-          signals = null
-        }
-        if (signals) controller.enqueue(encoder.encode(`${SIGNALS_SEPARATOR}${JSON.stringify(signals)}`))
-      }
+      // Nothing reaches the member until the loop ends. Text written in a turn that also called a
+      // data tool is the model's working and is discarded; only text written after the last data
+      // tool call is the answer. The drawer shows "Checking the benchmark..." until it arrives.
+      let finalText = ""
+      let dataCalls = 0
+      let failed = false
+      const signals: AskSignals = {}
 
       try {
-        for (;;) {
-          const budgetLeft = MAX_TOOL_CALLS - toolsCalled.length
-          const turn = anthropic.messages.stream({
+        for (let turnCount = 1; ; turnCount++) {
+          const message = await anthropic.messages.create({
             model: MODEL,
             max_tokens: MAX_TOKENS,
             system,
-            tools: [...tools],
-            tool_choice: budgetLeft > 0 ? { type: "auto" } : { type: "none" },
+            tools,
+            tool_choice: turnCount < MAX_TURNS ? { type: "auto" } : { type: "none" },
             messages,
           })
-          turn.on("text", emit)
-          const message = await turn.finalMessage()
           tokensIn += message.usage.input_tokens
           tokensOut += message.usage.output_tokens
 
+          const text = message.content
+            .filter((b): b is Anthropic.TextBlock => b.type === "text")
+            .map((b) => b.text)
+            .join("")
+            .trim()
           const toolUses = message.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use")
+          if (toolUses.some((u) => !SIGNAL_TOOL_NAMES.has(u.name))) finalText = ""
+          else if (text) finalText = finalText ? `${finalText}\n\n${text}` : text
           if (message.stop_reason !== "tool_use" || toolUses.length === 0) break
 
           messages.push({ role: "assistant", content: message.content })
           const results: Anthropic.ToolResultBlockParam[] = []
           for (const use of toolUses) {
             const args = (use.input ?? {}) as ToolInput
-            if (toolsCalled.length >= MAX_TOOL_CALLS) {
+            if (signalsAllowed && SIGNAL_TOOL_NAMES.has(use.name)) {
+              toolsCalled.push({ tool: use.name, args })
+              const valid = validateSignals(
+                use.name === OFFER_PEER_QUESTION_TOOL.name ? { peerQuestion: args } : { partnerIntro: args },
+              )
+              if (valid) Object.assign(signals, valid)
+              results.push({
+                type: "tool_result",
+                tool_use_id: use.id,
+                is_error: !valid,
+                content: valid
+                  ? "Recorded. If your answer is already written, stop without writing anything more."
+                  : `Rejected: arguments are outside the limits in the tool description. Fix them and call ${use.name} again.`,
+              })
+              continue
+            }
+            if (dataCalls >= MAX_TOOL_CALLS) {
               results.push({
                 type: "tool_result",
                 tool_use_id: use.id,
@@ -728,6 +852,7 @@ export async function POST(request: Request) {
               })
               continue
             }
+            dataCalls++
             toolsCalled.push({ tool: use.name, args })
             let result: unknown
             try {
@@ -738,17 +863,46 @@ export async function POST(request: Request) {
             results.push({ type: "tool_result", tool_use_id: use.id, content: JSON.stringify(result) })
           }
           messages.push({ role: "user", content: results })
-          if (answer.length > 0 && !answer.endsWith("\n")) emit("\n\n")
         }
       } catch (err) {
         console.error("[ask-cbiq] model error:", err)
-        emit(answer.length > 0 ? "\n\nSorry, something went wrong finishing that answer." : "Sorry, something went wrong. Please try again.")
-      } finally {
-        try {
-          finish()
-        } catch {
-          // Client already disconnected.
+        failed = true
+      }
+
+      try {
+        answer = sanitizeAnswer(finalText)
+        if (
+          !failed &&
+          signalsAllowed &&
+          !signals.peerQuestion &&
+          answer &&
+          NOT_COLLECTED_PATTERN.test(answer) &&
+          !/identit|anonymous/i.test(answer)
+        ) {
+          try {
+            const net = await draftPeerQuestion(anthropic, question, answer)
+            tokensIn += net.tokensIn
+            tokensOut += net.tokensOut
+            if (net.draft) {
+              signals.peerQuestion = net.draft
+              toolsCalled.push({ tool: "offer_peer_question:safety_net", args: { ...net.draft } })
+            }
+          } catch (err) {
+            console.error("[ask-cbiq] peer question safety net failed:", err)
+          }
         }
+        if (signals.peerQuestion) answer = stripCustomAnalysis(answer)
+        if (!answer) {
+          answer = failed
+            ? "Sorry, something went wrong. Please try again."
+            : "Sorry, I could not put an answer together for that. Please try asking another way."
+        }
+        controller.enqueue(encoder.encode(answer))
+        const out = signalsAllowed && !failed ? validateSignals(signals) : null
+        if (out) controller.enqueue(encoder.encode(`${SIGNALS_SEPARATOR}${JSON.stringify(out)}`))
+      } catch {
+        // Client already disconnected.
+      } finally {
         markLoopDone()
         try {
           controller.close()
