@@ -18,6 +18,7 @@ const TEAL = "#16b8a6"
 const TEAL_DARK = "#0f766e"
 const NAVY = "#0a1628"
 const PAGE_BG = "#f4f6f8"
+const NO_HYPHEN = "hyphens:none;-ms-hyphens:none;-webkit-hyphens:none;mso-hyphenate:none;word-break:normal;"
 
 function escapeHtml(value: string): string {
   return value
@@ -31,8 +32,8 @@ function escapeHtml(value: string): string {
 function answerButton(href: string, label: string): string {
   return `
 <tr>
-  <td align="center" bgcolor="${TEAL}" style="background-color:${TEAL};border-radius:6px;padding:0;">
-    <a href="${href}" target="_blank" style="display:block;padding:14px 20px;font-family:${FONT};font-size:16px;font-weight:bold;line-height:1.3;color:#ffffff;text-decoration:none;text-align:center;border-radius:6px;">${escapeHtml(label)}</a>
+  <td align="center" valign="middle" height="48" bgcolor="${TEAL}" style="height:48px;vertical-align:middle;background-color:${TEAL};border-radius:6px;padding:0;">
+    <a href="${href}" target="_blank" style="display:block;padding:0 20px;font-family:${FONT};${NO_HYPHEN}font-size:16px;font-weight:bold;line-height:48px;mso-line-height-rule:exactly;color:#ffffff;text-decoration:none;text-align:center;border-radius:6px;"><span style="color:#ffffff;text-decoration:none;">${escapeHtml(label)}</span></a>
   </td>
 </tr>`
 }
@@ -69,31 +70,31 @@ export function buildPulseEmail(question: PulseQuestionRow, email: string): Batc
           </td>
         </tr>
         <tr>
-          <td bgcolor="#ffffff" style="background-color:#ffffff;padding:32px;font-family:${FONT};font-size:16px;line-height:1.5;color:${TEXT};">
+          <td bgcolor="#ffffff" style="background-color:#ffffff;padding:32px;font-family:${FONT};${NO_HYPHEN}font-size:16px;line-height:1.5;color:${TEXT};">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
               <tr>
-                <td style="padding:0 0 12px;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:bold;color:${NAVY};">One question. One click.</td>
+                <td style="padding:0 0 12px;font-family:${FONT};${NO_HYPHEN}font-size:22px;line-height:1.3;font-weight:bold;color:${NAVY};">One question. One click.</td>
               </tr>
               <tr>
-                <td style="padding:0 0 24px;font-family:${FONT};font-size:16px;line-height:1.5;color:${TEXT};">CBIQ is the benchmark and peer community from the team behind Global Mobility Executive (GME). Each week, one member puts a question to fellow Global Mobility leaders. Answer with a single click below and see how your peers responded.</td>
+                <td style="padding:0 0 24px;font-family:${FONT};${NO_HYPHEN}font-size:16px;line-height:1.5;color:${TEXT};">CBIQ is the benchmark and peer community from the team behind Global Mobility Executive (GME). Each week, one member puts a question to fellow Global Mobility leaders. Answer with a single click below and see how your peers responded.</td>
               </tr>
               <tr>
                 <td bgcolor="${PAGE_BG}" style="background-color:${PAGE_BG};padding:20px;border-radius:6px;">
                   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                     <tr>
-                      <td style="padding:0 0 6px;font-family:${FONT};font-size:12px;line-height:1.4;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:${TEAL_DARK};">THIS WEEK&#39;S QUESTION</td>
+                      <td style="padding:0 0 6px;font-family:${FONT};${NO_HYPHEN}font-size:12px;line-height:1.4;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:${TEAL_DARK};">THIS WEEK&#39;S QUESTION</td>
                     </tr>
                     <tr>
-                      <td style="padding:0 0 12px;font-family:${FONT};font-size:13px;line-height:1.4;color:${MUTED};">${askedBy}</td>
+                      <td style="padding:0 0 12px;font-family:${FONT};${NO_HYPHEN}font-size:13px;line-height:1.4;color:${MUTED};">${askedBy}</td>
                     </tr>
                     <tr>
-                      <td style="font-family:${FONT};font-size:20px;line-height:1.4;font-weight:bold;color:${NAVY};">${escapeHtml(question.question)}</td>
+                      <td style="font-family:${FONT};${NO_HYPHEN}font-size:20px;line-height:1.4;font-weight:bold;color:${NAVY};">${escapeHtml(question.question)}</td>
                     </tr>
                   </table>
                 </td>
               </tr>
               <tr>
-                <td style="padding:24px 0 12px;font-family:${FONT};font-size:16px;line-height:1.5;font-weight:bold;color:${TEXT};">Choose your answer:</td>
+                <td style="padding:24px 0 12px;font-family:${FONT};${NO_HYPHEN}font-size:16px;line-height:1.5;font-weight:bold;color:${TEXT};">Choose your answer:</td>
               </tr>
               <tr>
                 <td>
@@ -103,7 +104,7 @@ export function buildPulseEmail(question: PulseQuestionRow, email: string): Batc
                 </td>
               </tr>
               <tr>
-                <td style="padding:20px 0 0;font-family:${FONT};font-size:14px;line-height:1.5;color:${MUTED};">Your answer is anonymous. No names or companies are ever shown. Results appear once 10 leaders have answered.</td>
+                <td style="padding:20px 0 0;font-family:${FONT};${NO_HYPHEN}font-size:14px;line-height:1.5;color:${MUTED};">Your answer is anonymous. No names or companies are ever shown. Results appear once 10 leaders have answered.</td>
               </tr>
               <tr>
                 <td style="padding:28px 0 0;">
@@ -113,10 +114,10 @@ export function buildPulseEmail(question: PulseQuestionRow, email: string): Batc
                 </td>
               </tr>
               <tr>
-                <td style="padding:24px 0 0;font-family:${FONT};font-size:16px;line-height:1.5;color:${TEXT};"><strong>Have a question of your own?</strong> Ask the community and get answers from your peers. <a href="${ASK_URL}" target="_blank" style="color:${TEAL_DARK};font-weight:bold;text-decoration:underline;">Ask a question</a></td>
+                <td style="padding:24px 0 0;font-family:${FONT};${NO_HYPHEN}font-size:16px;line-height:1.5;color:${TEXT};"><strong>Have a question of your own?</strong> Ask the community and get answers from your peers. <a href="${ASK_URL}" target="_blank" style="color:${TEAL_DARK};font-weight:bold;text-decoration:underline;">Ask a question</a></td>
               </tr>
               <tr>
-                <td style="padding:32px 0 0;font-family:${FONT};font-size:12px;line-height:1.5;color:${MUTED};">You are receiving this because you are a CBIQ member. CBIQ is brought to you by the team behind Global Mobility Executive (GME). <a href="${unsubUrl}" target="_blank" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a></td>
+                <td style="padding:32px 0 0;font-family:${FONT};${NO_HYPHEN}font-size:12px;line-height:1.5;color:${MUTED};">You are receiving this because you are a CBIQ member. CBIQ is brought to you by the team behind Global Mobility Executive (GME). <a href="${unsubUrl}" target="_blank" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a></td>
               </tr>
             </table>
           </td>
