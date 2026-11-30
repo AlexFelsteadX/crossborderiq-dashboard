@@ -265,6 +265,16 @@ function LeadersAsking({ items, onSelectTab }: { items: PulseLive[]; onSelectTab
 
 const PANEL = "flex flex-1 flex-col rounded-xl bg-brand-navy-2 p-6"
 
+// The score is the average of four 0-100 pillars, so each pillar is worth value / 4 out of 25 points.
+const POINTS_DIVISOR = 4
+
+const PILLAR_STATEMENTS: Record<(typeof COMPONENTS)[number]["key"], string> = {
+  strategy: "A clearly defined mobility strategy",
+  alignment: "Strategy aligned to business goals",
+  future: "Ready for growing scope and complexity",
+  techai: "Mobility technology and AI in use",
+}
+
 function ScoreCard({
   summary,
   loading,
@@ -323,23 +333,26 @@ function ScoreCard({
     )
   }
 
-  const score = Math.round(summary.my_score as number)
+  const rawScore = summary.my_score as number
+  const score = Math.round(rawScore)
   const band = mmiBand(score)
-  const pillars = COMPONENTS.map(({ key, label }) => {
+  const pillars = COMPONENTS.map(({ key }) => {
     const mine = summary[`my_${key}` as const]
     const peer = summary[`peer_${key}` as const]
-    return { key, label, mine, peer }
+    return { key, label: PILLAR_STATEMENTS[key], mine, peer }
   })
-  const biggestGap = pillars.reduce<{ key: string; gap: number } | null>((best, p) => {
+  const biggestGap = pillars.reduce<{ key: string; gap: number; mine: number } | null>((best, p) => {
     if (p.mine == null || p.peer == null) return best
     const gap = p.peer - p.mine
-    return gap > 0 && (!best || gap > best.gap) ? { key: p.key, gap } : best
+    return gap > 0 && (!best || gap > best.gap) ? { key: p.key, gap, mine: p.mine } : best
   }, null)
+  const target = biggestGap ? Math.round(rawScore + (100 - biggestGap.mine) / POINTS_DIVISOR) : null
+  const anyPeerValues = pillars.some((p) => p.mine != null && p.peer != null)
 
   return (
     <section aria-labelledby="overview-score-title" className={PANEL}>
       <p id="overview-score-title" className={cn(TEXT_SM, MUTED)}>
-        Your score
+        Your Global Mobility maturity score
       </p>
 
       <div className="mt-2 flex items-baseline gap-2">
@@ -351,7 +364,7 @@ function ScoreCard({
       <BandScale score={score} current={band.name} />
 
       {summary.percentile != null && (
-        <div className="mt-6">
+        <div className="mt-4">
           <p className={cn(TEXT_SM, BODY)}>
             Higher than <span className="tabular-nums text-brand-teal">{Math.round(summary.percentile)}%</span> of
             your peer group
@@ -362,11 +375,31 @@ function ScoreCard({
         </div>
       )}
 
-      <ul className={cn("mt-6 flex flex-col divide-y border-t", HAIRLINE, "divide-slate-700/60")}>
+      <div className={cn("mt-4 border-t pt-4", HAIRLINE)}>
+        <h3 id="overview-score-breakdown" className={cn(TEXT_SM, "font-semibold", BODY)}>
+          How your <span className="tabular-nums">{score}</span> is made up
+        </h3>
+        <p className={cn("text-xs leading-5", MUTED)}>Four areas, 25 points each.</p>
+      </div>
+
+      <ul
+        aria-labelledby="overview-score-breakdown"
+        className={cn("mt-1 flex flex-col divide-y", HAIRLINE, "divide-slate-700/60")}
+      >
         {pillars.map((p) => (
           <PillarRow key={p.key} label={p.label} mine={p.mine} peer={p.peer} isBiggestGap={biggestGap?.key === p.key} />
         ))}
       </ul>
+
+      {target != null ? (
+        <p className={cn(TEXT_SM, BODY, "mt-2 text-pretty")}>
+          Close your biggest gap and your score moves to <span className="tabular-nums">{target}</span>.
+        </p>
+      ) : (
+        anyPeerValues && (
+          <p className={cn(TEXT_SM, BODY, "mt-2 text-pretty")}>You are at or above your peers in every area.</p>
+        )
+      )}
 
       <div className="min-h-4 flex-1" aria-hidden="true" />
       <button
@@ -428,29 +461,34 @@ function PillarRow({
   isBiggestGap: boolean
 }) {
   const status = pillarStatus(mine)
-  const peerLine = peer == null ? null : `${Math.round(peer)}% of peers have this`
-  const description = `${label}: ${status.text}${isBiggestGap ? ", biggest gap" : ""}${
-    peerLine ? `. ${peerLine}` : ""
-  }`
+  const points = mine == null ? null : formatPoints(mine / POINTS_DIVISOR)
+  const peerLine = peer == null ? null : `${Math.round(peer)}% of peers have this.`
+  const description = `${label}: ${points ?? "n/a"} of 25 points. ${status.text}.${
+    peerLine ? ` ${peerLine}` : ""
+  }${isBiggestGap ? " Biggest gap." : ""}`
 
   return (
     <li aria-label={description} className="py-2">
       <div className={cn(TEXT_SM, "flex items-baseline justify-between gap-4")} aria-hidden="true">
-        <span className="min-w-0 truncate">
-          <span className={BODY}>{label}</span>
-          {isBiggestGap && <span className="ml-2 text-xs text-amber-400">Biggest gap</span>}
-        </span>
-        <span className={cn("shrink-0 font-semibold", isBiggestGap ? "text-amber-400" : status.className)}>
-          {status.text}
+        <span className={cn("min-w-0 truncate", BODY)}>{label}</span>
+        <span className={cn("shrink-0 font-semibold tabular-nums", isBiggestGap ? "text-amber-400" : status.className)}>
+          {points ?? "n/a"} / 25
         </span>
       </div>
-      {peerLine && (
-        <p className={cn("text-xs leading-5 tabular-nums", MUTED)} aria-hidden="true">
-          {peerLine}
+      <div className={cn("flex items-baseline justify-between gap-4 text-xs leading-5", MUTED)} aria-hidden="true">
+        <p className="min-w-0 tabular-nums">
+          <span className={isBiggestGap ? "text-amber-400" : undefined}>{status.text}.</span>
+          {peerLine && ` ${peerLine}`}
         </p>
-      )}
+        {isBiggestGap && <span className="shrink-0 text-amber-400">Biggest gap</span>}
+      </div>
     </li>
   )
+}
+
+function formatPoints(value: number) {
+  const rounded = Math.round(value * 10) / 10
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
 }
 
 function pillarStatus(mine: number | null): { text: string; className: string } {
