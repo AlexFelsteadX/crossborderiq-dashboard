@@ -63,12 +63,13 @@ export async function POST(request: Request) {
         ["Question asked", question || "(none)"],
         ["Requested at (UTC)", new Date().toISOString().replace("T", " ").slice(0, 19)],
       ]
-      const html = rows
-        .map(([label, value]) => `<p><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value)}</p>`)
-        .join("\n")
+      const html = [
+        "<p>This member has asked for a list of member providers in this service area.</p>",
+        ...rows.map(([label, value]) => `<p><strong>${escapeHtml(label)}:</strong> ${escapeHtml(value)}</p>`),
+      ].join("\n")
       await sendEmail({
         to: notifyTo,
-        subject: `Partner introduction request: ${serviceArea}`,
+        subject: `Provider list request: ${serviceArea}`,
         html,
         ...(user.email ? { replyTo: user.email } : {}),
       })

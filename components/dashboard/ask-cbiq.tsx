@@ -12,6 +12,7 @@ import {
   PARTNER_SERVICE_AREAS,
   SIGNALS_SEPARATOR,
   isPartnerServiceArea,
+  providerListLabel,
   validateSignals,
   type AskSignals,
   type PartnerServiceArea,
@@ -54,14 +55,12 @@ interface AskCbiqProps {
 }
 
 const PEER_BLOCKED_LINE = "You already have a live question in the Community. You can ask another when it closes."
-const PARTNER_DISCLAIMER =
-  "CBIQ partners are providers who are members of CBIQ. This is an introduction, not a recommendation."
-const PARTNER_CONSENT =
-  "I agree to CBIQ contacting me about this request. My details are not shared with any partner until I have confirmed the introduction."
+const PARTNER_DISCLAIMER = "The list covers providers who are CBIQ members. It is a list, not a recommendation."
+const PARTNER_CONSENT = "I agree to CBIQ emailing me this list. My details are not shared with any provider."
 const PARTNER_MESSAGES = {
   success:
-    "Thank you. A member of the CBIQ team will be in touch within two working days. If we have a CBIQ partner in this area, we will introduce you.",
-  already: "You already have an open request for this area. We will be in touch.",
+    "Thank you. We will email you the list within two working days. If we do not have member providers in this area yet, we will let you know.",
+  already: "You have already requested this list. We will email it to you shortly.",
   daily_limit: "You have reached the limit for today. Please try again tomorrow.",
   error: "Something went wrong. Please try again or email crossborderiq@gemevents.co.",
 } as const
@@ -184,6 +183,16 @@ function ReplyActions({
     <div className="mt-4 flex flex-col gap-3 border-t border-slate-700/60 pt-4">
       {!partnerForm && !partnerOutcome && (
         <div className="flex flex-wrap gap-2">
+          {partner && (
+            <button
+              type="button"
+              onClick={() => onOpenPartner(messageId, partner.serviceArea)}
+              aria-describedby={disclaimerId}
+              className={peer ? OUTLINE_BUTTON : SOLID_BUTTON}
+            >
+              {providerListLabel(partner.serviceArea)}
+            </button>
+          )}
           {peer && (
             <button
               type="button"
@@ -193,16 +202,6 @@ function ReplyActions({
               className={SOLID_BUTTON}
             >
               Ask your peers this
-            </button>
-          )}
-          {partner && (
-            <button
-              type="button"
-              onClick={() => onOpenPartner(messageId, partner.serviceArea)}
-              aria-describedby={disclaimerId}
-              className={OUTLINE_BUTTON}
-            >
-              Introduce me to a CBIQ partner
             </button>
           )}
         </div>
@@ -255,7 +254,7 @@ function ReplyActions({
           <div className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-2">
               <label htmlFor={`partner-note-${messageId}`} className="text-xs font-medium text-slate-200">
-                What are you looking for?
+                Anything specific you are looking for?
               </label>
               <span className="text-xs tabular-nums text-slate-500">
                 {partnerForm.note.length}/{PARTNER_NOTE_MAX}
@@ -285,7 +284,7 @@ function ReplyActions({
           </label>
           <div className="flex items-center gap-4">
             <button type="submit" disabled={!partnerForm.agreed || partnerForm.sending} className={SOLID_BUTTON}>
-              {partnerForm.sending ? "Sending…" : "Request introduction"}
+              {partnerForm.sending ? "Sending…" : "Send me the list"}
             </button>
             <button
               type="button"

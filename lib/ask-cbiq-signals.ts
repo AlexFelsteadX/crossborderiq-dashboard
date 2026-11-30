@@ -18,6 +18,28 @@ export const PARTNER_SERVICE_AREAS = [
 
 export type PartnerServiceArea = (typeof PARTNER_SERVICE_AREAS)[number]
 
+/** Plural provider phrase per service area, used in the button label and the answer sentence. */
+export const PROVIDER_PHRASES: Record<PartnerServiceArea, string> = {
+  Immigration: "immigration providers",
+  Tax: "tax providers",
+  Payroll: "payroll providers",
+  "Relocation management": "relocation providers",
+  "Destination services": "destination services providers",
+  "Household goods moving": "moving companies",
+  "Temporary accommodation": "temporary accommodation providers",
+  "Assignment management technology": "mobility technology providers",
+  "Compensation and cost-of-living data": "compensation data providers",
+  "Cultural and language training": "training providers",
+  "Partner support": "partner support providers",
+  "Remote work compliance": "remote work compliance providers",
+  Other: "providers",
+}
+
+export const providerListLabel = (area: PartnerServiceArea) => `Request a list of ${PROVIDER_PHRASES[area]}`
+
+export const providerListSentence = (area: PartnerServiceArea) =>
+  `CBIQ can also send you a list of ${PROVIDER_PHRASES[area]} in our network if that would help.`
+
 export const PEER_QUESTION_MIN = 10
 export const PEER_QUESTION_MAX = 300
 export const PEER_OPTION_MAX = 60
