@@ -25,9 +25,6 @@ export const PEER_OPTIONS_MIN = 2
 export const PEER_OPTIONS_MAX = 5
 export const PARTNER_NOTE_MAX = 500
 
-/** The model writes this, then one JSON object, as its final line. The server strips it. */
-export const SIGNALS_MARKER = "<<CBIQ_SIGNALS>>"
-
 /** Separates the visible answer from the validated signals JSON at the end of the response stream. */
 export const SIGNALS_SEPARATOR = "\u001E"
 
@@ -76,12 +73,4 @@ export function validateSignals(raw: unknown): AskSignals | null {
     partnerIntro && typeof partnerIntro === "object" ? (partnerIntro as { serviceArea?: unknown }).serviceArea : null
   if (isPartnerServiceArea(area)) signals.partnerIntro = { serviceArea: area }
   return signals.peerQuestion || signals.partnerIntro ? signals : null
-}
-
-/** Length of the longest suffix of text that is a prefix of marker, so a split marker is never streamed. */
-export function partialMarkerLength(text: string, marker: string): number {
-  for (let n = Math.min(marker.length - 1, text.length); n > 0; n--) {
-    if (text.endsWith(marker.slice(0, n))) return n
-  }
-  return 0
 }

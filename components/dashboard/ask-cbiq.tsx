@@ -589,10 +589,13 @@ export function AskCbiq({
                         }`}
                       >
                         {m.status === "streaming" && !m.content ? (
-                          <span className="inline-flex gap-1 py-1" aria-label="Ask CBIQ is thinking">
-                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70" />
-                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70 [animation-delay:150ms]" />
-                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70 [animation-delay:300ms]" />
+                          <span role="status" className="inline-flex items-center gap-2 py-0.5 text-slate-400">
+                            <span className="inline-flex gap-1" aria-hidden="true">
+                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70" />
+                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70 [animation-delay:150ms]" />
+                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70 [animation-delay:300ms]" />
+                            </span>
+                            Checking the benchmark...
                           </span>
                         ) : m.status === "error" ? (
                           <div className="flex flex-col items-start gap-2">
