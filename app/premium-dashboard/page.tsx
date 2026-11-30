@@ -2,6 +2,7 @@ import { checkTierAccess, dashboardPathForTier } from "@/lib/tier-access"
 import { redirect } from "next/navigation"
 import { TierLockedScreen } from "@/components/tier-locked-screen"
 import { createClient } from "@/lib/supabase/server"
+import { createClient as createServiceClient } from "@supabase/supabase-js"
 import type { PublicFlagshipStat } from "@/lib/flagship-stats"
 import { PremiumDashboardClient } from "./client"
 
@@ -49,5 +50,16 @@ export default async function PremiumDashboardPage() {
     }
   }
 
-  return <PremiumDashboardClient isFreeTier={isFreeTier} flagshipStats={flagshipStats} />
+  // memberships is only readable with the service role; scoped to the signed-in user.
+  const admin = createServiceClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!)
+  const { data: membership } = await admin
+    .from("memberships")
+    .select("survey_completed_at")
+    .eq("user_id", access.user.id)
+    .maybeSingle()
+  const surveyCompleted = Boolean(membership?.survey_completed_at)
+
+  return (
+    <PremiumDashboardClient isFreeTier={isFreeTier} flagshipStats={flagshipStats} surveyCompleted={surveyCompleted} />
+  )
 }

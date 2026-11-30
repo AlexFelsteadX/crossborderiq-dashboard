@@ -2034,7 +2034,8 @@ export function DetailedBreakdowns({
 export function PremiumDashboardClient({
   isFreeTier,
   flagshipStats = {},
-}: { isFreeTier?: boolean; flagshipStats?: Record<string, PublicFlagshipStat> } = {}) {
+  surveyCompleted = false,
+}: { isFreeTier?: boolean; flagshipStats?: Record<string, PublicFlagshipStat>; surveyCompleted?: boolean } = {}) {
   const supabase = useMemo(() => createClient(), [])
   const { tier } = useAuth()
 
@@ -2461,6 +2462,7 @@ export function PremiumDashboardClient({
               loading={loadingMySummary}
               onRefresh={() => refreshMySummary()}
               isFree={isFree}
+              surveyCompleted={surveyCompleted}
             />
           </div>
         )}
@@ -2472,7 +2474,7 @@ export function PremiumDashboardClient({
         )}
 
         {/* ================= CBIQ INSIGHTS: YOUR GAPS, EXPLAINED (fallback layout) ================= */}
-        {!showTabs && <GapAnalysisPanel locked={isFree} />}
+        {!showTabs && <GapAnalysisPanel locked={isFree} surveyCompleted={surveyCompleted} />}
 
         {showExplore && (
         <>

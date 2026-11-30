@@ -7,7 +7,7 @@ import { LockedPanel, UNLOCK_HREF } from "@/components/dashboard/locked-panel"
 import { InfoExplainer } from "@/components/dashboard/info-explainer"
 import { MMI_BANDS, mmiBand } from "@/lib/scoring"
 import { PREMIUM_EXPLAINERS } from "@/lib/premium-explainers"
-import { GapAnalysisPanel } from "./gap-analysis-panel"
+import { GapAnalysisPanel, ResultsPendingNotice } from "./gap-analysis-panel"
 import { BenchmarkStepper } from "./benchmark-stepper"
 
 export interface MySummary {
@@ -568,11 +568,13 @@ export function YourScorePanel({
   loading,
   onRefresh,
   isFree = false,
+  surveyCompleted = false,
 }: {
   summary: MySummary | null
   loading: boolean
   onRefresh: () => Promise<unknown>
   isFree?: boolean
+  surveyCompleted?: boolean
 }) {
   const [justScored, setJustScored] = useState(false)
 
@@ -591,10 +593,20 @@ export function YourScorePanel({
     )
   }
 
+  const noLinkedScore = !summary.has_data || summary.my_score == null
+  const resultsPending = surveyCompleted && noLinkedScore
+
   return (
     <>
-      <HeroCard s={summary} justScored={justScored} onSubmitted={handleSubmitted} isFree={isFree} />
-      <GapAnalysisPanel suppressEmptyState={!summary.has_data || summary.my_score == null} locked={isFree} />
+      {resultsPending ? (
+        <section className="rounded-xl border border-primary/20 bg-brand-navy-2/70 p-6 md:p-8 mb-8 shadow-sm">
+          <ResultsPendingNotice />
+          <SourceLine s={summary} isFree={isFree} />
+        </section>
+      ) : (
+        <HeroCard s={summary} justScored={justScored} onSubmitted={handleSubmitted} isFree={isFree} />
+      )}
+      <GapAnalysisPanel suppressEmptyState={noLinkedScore} locked={isFree} surveyCompleted={surveyCompleted} />
       <ScoreComponentsSection s={summary} isFree={isFree} />
     </>
   )
