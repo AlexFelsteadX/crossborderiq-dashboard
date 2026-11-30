@@ -2463,10 +2463,14 @@ export function PremiumDashboardClient({
 
       <TrialBanner />
 
-      <main className="max-w-[1400px] mx-auto px-6 py-10">
+      <main className={`max-w-[1400px] mx-auto px-6 ${showOverview ? "pt-4 pb-6" : "py-10"}`}>
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-2xl lg:text-3xl font-bold text-slate-100">
+        <div className={showOverview ? "mb-3" : "mb-8"}>
+          <h1
+            className={`font-bold text-slate-100 ${
+              showOverview ? "text-[22px] leading-tight" : "text-2xl lg:text-3xl"
+            }`}
+          >
             Global Workforce Intelligence<span className="text-primary">™</span>
           </h1>
         </div>

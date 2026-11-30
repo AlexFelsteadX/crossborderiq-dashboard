@@ -1,6 +1,6 @@
 "use client"
 
-import { Fragment, useState, type FormEvent, type KeyboardEvent } from "react"
+import { Fragment, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
 import type { KeyedMutator } from "swr"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { ArrowRight, Loader2 } from "lucide-react"
@@ -37,11 +37,15 @@ function capitalize(s: string) {
 
 function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
   const [value, setValue] = useState("")
+  const inputRef = useRef<HTMLInputElement>(null)
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
     const q = value.trim()
-    if (!q) return
+    if (!q) {
+      inputRef.current?.focus()
+      return
+    }
     onAsk(q)
     setValue("")
   }
@@ -62,6 +66,7 @@ function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
         </label>
         <input
           id="overview-ask-input"
+          ref={inputRef}
           type="text"
           value={value}
           onChange={(e) => setValue(e.target.value)}
@@ -76,10 +81,9 @@ function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
         />
         <button
           type="submit"
-          disabled={!value.trim()}
           className={cn(
             TEXT_SM,
-            "absolute inset-y-2 right-2 rounded-md bg-brand-teal px-4 font-semibold text-brand-navy transition-colors hover:bg-brand-teal/90 disabled:opacity-50",
+            "absolute inset-y-2 right-2 rounded-md bg-brand-teal px-4 font-semibold text-brand-navy opacity-100 transition-colors hover:bg-brand-teal/90",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy",
           )}
         >
@@ -358,7 +362,7 @@ function ScoreCard({
         </div>
       )}
 
-      <ul className={cn("mt-6 flex flex-col gap-4 border-t pt-6", HAIRLINE)}>
+      <ul className={cn("mt-6 flex flex-col divide-y border-t", HAIRLINE, "divide-slate-700/60")}>
         {pillars.map((p) => (
           <PillarRow key={p.key} label={p.label} mine={p.mine} peer={p.peer} isBiggestGap={biggestGap?.key === p.key} />
         ))}
@@ -423,33 +427,37 @@ function PillarRow({
   peer: number | null
   isBiggestGap: boolean
 }) {
-  const clamp = (v: number) => Math.min(Math.max(v, 0), 100)
-  const description = `${label}: you ${mine == null ? "n/a" : Math.round(mine)}${
-    peer == null ? "" : `, peers ${Math.round(peer)}`
-  }${isBiggestGap ? ", biggest gap" : ""}`
+  const status = pillarStatus(mine)
+  const peerLine = peer == null ? null : `${Math.round(peer)}% of peers have this`
+  const description = `${label}: ${status.text}${isBiggestGap ? ", biggest gap" : ""}${
+    peerLine ? `. ${peerLine}` : ""
+  }`
 
   return (
-    <li aria-label={description}>
+    <li aria-label={description} className="py-2">
       <div className={cn(TEXT_SM, "flex items-baseline justify-between gap-4")} aria-hidden="true">
         <span className="min-w-0 truncate">
           <span className={BODY}>{label}</span>
-          {isBiggestGap && <span className="ml-2 text-amber-400">Biggest gap</span>}
+          {isBiggestGap && <span className="ml-2 text-xs text-amber-400">Biggest gap</span>}
         </span>
-        <span className={cn("shrink-0 font-semibold tabular-nums", isBiggestGap ? "text-amber-400" : BODY)}>
-          {mine == null ? "n/a" : Math.round(mine)}
+        <span className={cn("shrink-0 font-semibold", isBiggestGap ? "text-amber-400" : status.className)}>
+          {status.text}
         </span>
       </div>
-      <div className="relative mt-2 h-1 bg-slate-700" aria-hidden="true">
-        <div
-          className={cn("absolute inset-y-0 left-0", isBiggestGap ? "bg-amber-400" : "bg-brand-teal")}
-          style={{ width: `${clamp(mine ?? 0)}%` }}
-        />
-        {peer != null && (
-          <span className="absolute -top-1 h-3 w-px -translate-x-1/2 bg-slate-100" style={{ left: `${clamp(peer)}%` }} />
-        )}
-      </div>
+      {peerLine && (
+        <p className={cn("text-xs leading-5 tabular-nums", MUTED)} aria-hidden="true">
+          {peerLine}
+        </p>
+      )}
     </li>
   )
+}
+
+function pillarStatus(mine: number | null): { text: string; className: string } {
+  if (mine == null) return { text: "n/a", className: MUTED }
+  if (mine >= 100) return { text: "In place", className: "text-brand-teal" }
+  if (mine > 0) return { text: "Partly in place", className: BODY }
+  return { text: "Not yet", className: MUTED }
 }
 
 export function OverviewPanel({
@@ -503,6 +511,19 @@ export function OverviewPanel({
           communityAvailable={communityAvailable}
           onSelectTab={onSelectTab}
         />
+        <hr className={HAIRLINE} />
+        <p className={cn(TEXT_SM, MUTED, "text-pretty")}>
+          <strong className={cn("font-semibold", BODY)}>Have a question for your peers?</strong> Ask the community
+          and get answers from Global Mobility leaders.{" "}
+          <button
+            type="button"
+            onClick={() => onSelectTab("community")}
+            className={cn(LINK, "inline-flex items-center gap-1 align-baseline font-semibold")}
+          >
+            Ask a question
+            <ArrowRight className="h-4 w-4 self-center" aria-hidden="true" />
+          </button>
+        </p>
         <LeadersAsking items={others} onSelectTab={onSelectTab} />
       </div>
       <div className="flex min-w-0 flex-col lg:flex-1">
