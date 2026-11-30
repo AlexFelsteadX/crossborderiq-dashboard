@@ -2041,7 +2041,9 @@ export function PremiumDashboardClient({
   const supabase = useMemo(() => createClient(), [])
   const { tier, loading: authLoading } = useAuth()
   // Community and Overview are Corporate Premium only: vendor members never fetch or see them.
-  const isCorporate = tier != null && tier !== "vendor"
+  // The server page already redirects vendors away, so a missing client-side tier
+  // (lookup failed or still settling after sign-in) must not demote a corporate member.
+  const isCorporate = tier !== "vendor"
 
   // Tabs: client state mirrored to ?tab= so emails and links can open a specific view.
   // Corporate members land on Overview; vendor members keep landing on Your Score.
@@ -2110,12 +2112,12 @@ export function PremiumDashboardClient({
     (t) => (t.id !== "community" || communityAvailable) && (t.id !== "overview" || isCorporate),
   )
   const showCommunity = showTabs && communityAvailable && activeTab === "community"
-  // A ?tab=community link for someone without Community falls back to Your Score
+  // A ?tab=community link for someone without Community falls back to the landing tab
   // once the board has resolved, instead of an empty view.
   const communityResolved = !isCorporate || pulseBoard !== undefined
   useEffect(() => {
-    if (activeTab === "community" && communityResolved && !communityAvailable) selectTab("score")
-  }, [activeTab, communityResolved, communityAvailable, selectTab])
+    if (activeTab === "community" && communityResolved && !communityAvailable) selectTab(defaultTab)
+  }, [activeTab, communityResolved, communityAvailable, selectTab, defaultTab])
 
   const askCbiqRef = useRef<HTMLDivElement | null>(null)
   const exploreTargets: ExploreTarget[] = [
