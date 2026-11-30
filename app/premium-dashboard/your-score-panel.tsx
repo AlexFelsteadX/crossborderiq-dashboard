@@ -563,18 +563,68 @@ function ComponentTiles({ s, isFree }: { s: MySummary; isFree: boolean }) {
   )
 }
 
+export type ExploreTarget = "trends" | "explore" | "ask" | "community"
+
+const EXPLORE_LINKS: { id: ExploreTarget; label: string; description: string }[] = [
+  { id: "trends", label: "Trends", description: "See how the market has moved year on year." },
+  {
+    id: "explore",
+    label: "Explore the Benchmark",
+    description: "Filter the data by region, industry and company size.",
+  },
+  { id: "ask", label: "Ask CBIQ", description: "Ask a question and get an answer from the benchmark data." },
+  { id: "community", label: "Community", description: "See what other leaders are asking and add your answer." },
+]
+
+function ExploreWhileYouWait({
+  targets,
+  onExplore,
+}: {
+  targets: ExploreTarget[]
+  onExplore: (target: ExploreTarget) => void
+}) {
+  const links = EXPLORE_LINKS.filter((l) => targets.includes(l.id))
+  if (links.length === 0) return null
+  return (
+    <div className="mt-6 border-t border-primary/15 pt-6">
+      <h3 className="text-base font-semibold text-slate-100 mb-1 text-center">Explore while you wait</h3>
+      <p className="text-sm text-slate-400 mb-5 text-center">
+        Your Premium access is already active. Here is what you can use now.
+      </p>
+      <ul className="grid gap-3 sm:grid-cols-2 max-w-3xl mx-auto">
+        {links.map((l) => (
+          <li key={l.id} className="flex flex-col items-start gap-2 rounded-lg bg-brand-navy-2/50 p-4">
+            <button
+              type="button"
+              onClick={() => onExplore(l.id)}
+              className="inline-flex items-center rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/20 focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/60"
+            >
+              {l.label}
+            </button>
+            <p className="text-sm text-slate-400">{l.description}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 export function YourScorePanel({
   summary,
   loading,
   onRefresh,
   isFree = false,
   surveyCompleted = false,
+  exploreTargets = [],
+  onExplore,
 }: {
   summary: MySummary | null
   loading: boolean
   onRefresh: () => Promise<unknown>
   isFree?: boolean
   surveyCompleted?: boolean
+  exploreTargets?: ExploreTarget[]
+  onExplore?: (target: ExploreTarget) => void
 }) {
   const [justScored, setJustScored] = useState(false)
 
@@ -601,6 +651,7 @@ export function YourScorePanel({
       {resultsPending ? (
         <section className="rounded-xl border border-primary/20 bg-brand-navy-2/70 p-6 md:p-8 mb-8 shadow-sm">
           <ResultsPendingNotice />
+          {onExplore && <ExploreWhileYouWait targets={exploreTargets} onExplore={onExplore} />}
           <SourceLine s={summary} isFree={isFree} />
         </section>
       ) : (

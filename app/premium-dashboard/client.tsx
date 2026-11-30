@@ -39,7 +39,7 @@ import { LockedPanel, UNLOCK_HREF, UNLOCK_LINE } from "@/components/dashboard/lo
 import { DashboardTabBar } from "@/components/dashboard/dashboard-tab-bar"
 import { AskCbiq, CORPORATE_STARTER_QUESTIONS } from "@/components/dashboard/ask-cbiq"
 import { GapAnalysisPanel } from "./gap-analysis-panel"
-import { YourScorePanel, type MySummary } from "./your-score-panel"
+import { YourScorePanel, type ExploreTarget, type MySummary } from "./your-score-panel"
 import { CommunityPanel, type PulseBoard } from "./community-panel"
 
 type DashboardTab = "score" | "trends" | "explore" | "community"
@@ -2099,6 +2099,26 @@ export function PremiumDashboardClient({
     if (activeTab === "community" && communityResolved && !communityAvailable) selectTab("score")
   }, [activeTab, communityResolved, communityAvailable, selectTab])
 
+  const askCbiqRef = useRef<HTMLDivElement | null>(null)
+  const exploreTargets: ExploreTarget[] = [
+    "trends",
+    "explore",
+    ...(isFree ? [] : (["ask"] as const)),
+    ...(communityAvailable ? (["community"] as const) : []),
+  ]
+  const handleExplore = useCallback(
+    (target: ExploreTarget) => {
+      if (target === "ask") {
+        // AskCbiq owns its open state, so open it through its own trigger button.
+        askCbiqRef.current?.querySelector("button")?.click()
+        return
+      }
+      selectTab(target)
+      window.scrollTo({ top: 0, behavior: "smooth" })
+    },
+    [selectTab],
+  )
+
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS)
 
   // One-time welcome strip for ?welcome=trial, read on first render only and
@@ -2442,7 +2462,7 @@ export function PremiumDashboardClient({
               tabIdPrefix="dashboard-tab-"
               className="flex-1"
             />
-            <div className="pb-1.5">
+            <div className="pb-1.5" ref={askCbiqRef}>
               <AskCbiq
                 starterQuestions={CORPORATE_STARTER_QUESTIONS}
                 forbiddenMessage={null}
@@ -2463,6 +2483,8 @@ export function PremiumDashboardClient({
               onRefresh={() => refreshMySummary()}
               isFree={isFree}
               surveyCompleted={surveyCompleted}
+              exploreTargets={exploreTargets}
+              onExplore={handleExplore}
             />
           </div>
         )}

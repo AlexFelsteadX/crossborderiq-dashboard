@@ -278,7 +278,9 @@ function GapAnalysisPanelContent({
             Your Gaps, Explained
             <PremiumInfo id="gapsPanel" />
           </h2>
-          <ResultsPendingNotice headingLevel="h3" />
+          <p className="text-slate-400 max-w-xl mx-auto text-center" role="status">
+            Your gap analysis will appear here with your score, once your survey answers have been reviewed.
+          </p>
         </div>,
       )
     }
