@@ -1,16 +1,20 @@
 import { sendPulseEmails } from "@/lib/pulse-email"
-import { createPulseAdminClient, PULSE_QUESTION_COLUMNS, toPulseQuestionRow } from "@/lib/pulse-server"
+import {
+  createPulseAdminClient,
+  PULSE_QUESTION_COLUMNS,
+  sendPulseResults,
+  toPulseQuestionRow,
+  type PulseResultsSendSummary,
+} from "@/lib/pulse-server"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 export const maxDuration = 300
 
-export async function GET(req: Request) {
-  if (!process.env.CRON_SECRET || req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) {
-    return new Response("Unauthorized", { status: 401 })
-  }
+type Admin = ReturnType<typeof createPulseAdminClient>
+type WeeklyOutcome = { status: number; body: Record<string, unknown> }
 
-  const admin = createPulseAdminClient()
+async function sendWeeklyQuestion(admin: Admin): Promise<WeeklyOutcome> {
   const now = new Date()
   const nowIso = now.toISOString()
   const todayUtc = nowIso.slice(0, 10)
@@ -27,11 +31,11 @@ export async function GET(req: Request) {
 
   if (findError) {
     console.error("[v0] pulse-weekly lookup failed:", findError)
-    return Response.json({ ok: false, error: "db_error", detail: findError.message }, { status: 500 })
+    return { status: 500, body: { ok: false, error: "db_error", detail: findError.message } }
   }
   if (!candidate) {
     console.log("[v0] pulse-weekly: no question scheduled for", todayUtc)
-    return Response.json({ ok: true, question: null, sent: 0, failed: 0 })
+    return { status: 200, body: { ok: true, question: null, sent: 0, failed: 0 } }
   }
 
   // Claim the send before emailing so a retry can never send twice.
@@ -45,10 +49,10 @@ export async function GET(req: Request) {
 
   if (claimError) {
     console.error("[v0] pulse-weekly claim failed:", claimError)
-    return Response.json({ ok: false, error: "db_error", detail: claimError.message }, { status: 500 })
+    return { status: 500, body: { ok: false, error: "db_error", detail: claimError.message } }
   }
   if (!claimed) {
-    return Response.json({ ok: true, question: candidate.id, sent: 0, failed: 0, note: "already_sent" })
+    return { status: 200, body: { ok: true, question: candidate.id, sent: 0, failed: 0, note: "already_sent" } }
   }
 
   const { data: recipients, error: recipientError } = await admin.rpc("get_pulse_email_recipients", {
@@ -56,7 +60,7 @@ export async function GET(req: Request) {
   })
   if (recipientError) {
     console.error("[v0] pulse-weekly recipients failed:", recipientError)
-    return Response.json({ ok: false, question: claimed.id, error: "recipients_failed" }, { status: 500 })
+    return { status: 500, body: { ok: false, question: claimed.id, error: "recipients_failed" } }
   }
 
   const emails = ((recipients ?? []) as Array<{ email: string | null } | string>)
@@ -66,5 +70,47 @@ export async function GET(req: Request) {
   const { sent, failed } = await sendPulseEmails(toPulseQuestionRow(claimed), emails)
 
   console.log(`[v0] pulse-weekly question=${claimed.id} sent=${sent} failed=${failed}`)
-  return Response.json({ ok: true, question: claimed.id, sent, failed })
+  return { status: 200, body: { ok: true, question: claimed.id, sent, failed } }
+}
+
+async function sendPendingResults(admin: Admin): Promise<PulseResultsSendSummary[]> {
+  try {
+    const { data, error } = await admin.rpc("get_pulse_results_pending")
+    if (error) {
+      console.error("[v0] pulse-results pending lookup failed:", error)
+      return []
+    }
+    const ids = ((data ?? []) as Array<{ question_id: string | null } | string>)
+      .map((row) => (typeof row === "string" ? row : row.question_id))
+      .filter((id): id is string => !!id)
+
+    const summaries: PulseResultsSendSummary[] = []
+    for (const id of ids) {
+      summaries.push(await sendPulseResults(id))
+    }
+    return summaries
+  } catch (error) {
+    console.error("[v0] pulse-results pending threw:", error)
+    return []
+  }
+}
+
+export async function GET(req: Request) {
+  if (!process.env.CRON_SECRET || req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) {
+    return new Response("Unauthorized", { status: 401 })
+  }
+
+  const admin = createPulseAdminClient()
+
+  let weekly: WeeklyOutcome
+  try {
+    weekly = await sendWeeklyQuestion(admin)
+  } catch (error) {
+    console.error("[v0] pulse-weekly threw:", error)
+    weekly = { status: 500, body: { ok: false, error: "exception" } }
+  }
+
+  const results = await sendPendingResults(admin)
+
+  return Response.json({ ...weekly.body, results }, { status: weekly.status })
 }

@@ -143,3 +143,167 @@ export async function sendPulseEmails(question: PulseQuestionRow, emails: string
   const messages = emails.filter((e) => e && e.includes("@")).map((e) => buildPulseEmail(question, e))
   return sendEmailBatch(messages)
 }
+
+const RESULTS_SUBJECT = "The results are in: how your peers answered"
+const RESULTS_PREVIEW_TEXT = "See how fellow Global Mobility leaders answered the question you responded to."
+const COMMUNITY_URL = `${APP}/login?next=${encodeURIComponent("/premium-dashboard?tab=community")}`
+const BAR_EMPTY = "#e5e7eb"
+
+export interface PulseResultsData {
+  question: string
+  options: string[]
+  answer_count: number
+  results: Record<string, number>
+}
+
+export interface PulseResultsRecipient {
+  email: string
+  answer: string | null
+}
+
+function percentOf(count: number, total: number): number {
+  if (!total || total <= 0) return 0
+  return Math.min(100, Math.max(0, Math.round((count / total) * 100)))
+}
+
+function barCell(widthPct: number, color: string): string {
+  return `<td width="${widthPct}%" height="10" bgcolor="${color}" style="width:${widthPct}%;height:10px;background-color:${color};font-size:1px;line-height:10px;mso-line-height-rule:exactly;">&nbsp;</td>`
+}
+
+function resultRow(option: string, pct: number, mine: boolean): string {
+  const tag = mine
+    ? ` <span style="font-family:${FONT};${NO_HYPHEN}font-size:12px;line-height:1.4;font-weight:bold;color:${TEAL_DARK};white-space:nowrap;">Your answer</span>`
+    : ""
+  const cells = pct <= 0 ? barCell(100, BAR_EMPTY) : pct >= 100 ? barCell(100, TEAL) : barCell(pct, TEAL) + barCell(100 - pct, BAR_EMPTY)
+
+  return `
+<tr>
+  <td style="padding:16px 0 6px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+      <tr>
+        <td align="left" valign="bottom" style="font-family:${FONT};${NO_HYPHEN}font-size:15px;line-height:1.4;font-weight:${mine ? "bold" : "normal"};color:${TEXT};">${escapeHtml(option)}${tag}</td>
+        <td align="right" valign="bottom" width="56" style="width:56px;padding-left:12px;font-family:${FONT};${NO_HYPHEN}font-size:15px;line-height:1.4;font-weight:bold;color:${NAVY};white-space:nowrap;">${pct}%</td>
+      </tr>
+    </table>
+  </td>
+</tr>
+<tr>
+  <td>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;height:10px;">
+      <tr>${cells}</tr>
+    </table>
+  </td>
+</tr>`
+}
+
+export function buildPulseResultsEmail(
+  data: PulseResultsData,
+  recipient: PulseResultsRecipient,
+  subjectPrefix = "",
+): BatchEmail {
+  const unsubUrl = unsubscribeLink(recipient.email)
+  const subject = subjectPrefix ? `${subjectPrefix} ${RESULTS_SUBJECT}` : RESULTS_SUBJECT
+  const rows = data.options
+    .map((option) => resultRow(option, percentOf(Number(data.results[option]) || 0, data.answer_count), option === recipient.answer))
+    .join("")
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:${PAGE_BG};">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${PAGE_BG};">${RESULTS_PREVIEW_TEXT}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${PAGE_BG}" style="background-color:${PAGE_BG};">
+  <tr>
+    <td align="center" style="padding:24px 12px;">
+      <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;">
+        <tr>
+          <td bgcolor="${NAVY}" style="background-color:${NAVY};padding:22px 32px;">
+            <img src="${CBIQ_LOGO}" alt="CBIQ" height="28" style="display:block;border:0;height:28px;" />
+          </td>
+        </tr>
+        <tr>
+          <td bgcolor="#ffffff" style="background-color:#ffffff;padding:32px;font-family:${FONT};${NO_HYPHEN}font-size:16px;line-height:1.5;color:${TEXT};">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="padding:0 0 12px;font-family:${FONT};${NO_HYPHEN}font-size:22px;line-height:1.3;font-weight:bold;color:${NAVY};">The results are in</td>
+              </tr>
+              <tr>
+                <td style="padding:0 0 24px;font-family:${FONT};${NO_HYPHEN}font-size:16px;line-height:1.5;color:${TEXT};">You answered a question from a fellow Global Mobility leader. Here is how your peers responded.</td>
+              </tr>
+              <tr>
+                <td bgcolor="${PAGE_BG}" style="background-color:${PAGE_BG};padding:20px;border-radius:6px;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                      <td style="padding:0 0 8px;font-family:${FONT};${NO_HYPHEN}font-size:12px;line-height:1.4;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:${TEAL_DARK};">THE QUESTION</td>
+                    </tr>
+                    <tr>
+                      <td style="font-family:${FONT};${NO_HYPHEN}font-size:20px;line-height:1.4;font-weight:bold;color:${NAVY};">${escapeHtml(data.question)}</td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:8px 0 0;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    ${rows}
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:16px 0 0;font-family:${FONT};${NO_HYPHEN}font-size:13px;line-height:1.5;color:${MUTED};">Base: ${data.answer_count} leaders</td>
+              </tr>
+              <tr>
+                <td style="padding:28px 0 0;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    ${answerButton(COMMUNITY_URL, "See what else leaders are asking")}
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:28px 0 0;">
+                  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    <tr><td height="1" bgcolor="#e5e7eb" style="height:1px;background-color:#e5e7eb;font-size:1px;line-height:1px;">&nbsp;</td></tr>
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="padding:24px 0 0;font-family:${FONT};${NO_HYPHEN}font-size:16px;line-height:1.5;color:${TEXT};"><strong>Have a question of your own?</strong> Ask the community and get answers from your peers. <a href="${ASK_URL}" target="_blank" style="color:${TEAL_DARK};font-weight:bold;text-decoration:underline;">Ask a question</a></td>
+              </tr>
+              <tr>
+                <td style="padding:32px 0 0;font-family:${FONT};${NO_HYPHEN}font-size:12px;line-height:1.5;color:${MUTED};">You are receiving this because you answered a question on CBIQ. CBIQ is brought to you by the team behind Global Mobility Executive (GME). <a href="${unsubUrl}" target="_blank" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a></td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+      <!--[if mso]></td></tr></table><![endif]-->
+    </td>
+  </tr>
+</table>
+</body>
+</html>`
+
+  return {
+    from: PULSE_FROM,
+    to: recipient.email,
+    subject,
+    html,
+    headers: { "List-Unsubscribe": `<${unsubUrl}>` },
+  }
+}
+
+export async function sendPulseResultsEmails(
+  data: PulseResultsData,
+  recipients: PulseResultsRecipient[],
+  subjectPrefix = "",
+) {
+  const messages = recipients
+    .filter((r) => r?.email && r.email.includes("@"))
+    .map((r) => buildPulseResultsEmail(data, r, subjectPrefix))
+  return sendEmailBatch(messages)
+}
