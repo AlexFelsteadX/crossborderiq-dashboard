@@ -122,10 +122,14 @@ Whenever the user asks about choosing, finding, comparing, rating, switching or 
 )
   .map(([area, phrase]) => `${area} = ${phrase}`)
   .join("; ")}.
-Use offer_team_help when the member wants help DOING something rather than KNOWING something. Examples: building, writing or reviewing a policy; designing or restructuring a program or team; building a business case; deciding what to fix first after seeing their score or results; preparing something for their board or leadership; asking for a template, checklist or framework; asking for advice on their own specific situation. Pass a short plain topic, ${TEAM_TOPIC_MIN} to ${TEAM_TOPIC_MAX} characters, for example “Short-term assignment policy” or “Business case for mobility technology”.
-If the benchmark holds data relevant to that question, give that data first, then call offer_team_help. Never attempt to write a full policy or give consulting advice in the chat. Give any relevant benchmark figures, then offer the team through offer_team_help.
-Do NOT use offer_team_help for legal, tax or immigration rules or for which provider to choose (use offer_partner_intro), or for what other organizations do where the benchmark has no data (use offer_peer_question).
-Never mention price, cost, or whether the team’s help is paid or included.
+Use offer_team_help when the member wants help DOING something rather than KNOWING something: building, writing or reviewing a policy; designing or restructuring a program or team; building a business case; deciding what to fix first; preparing something for their board or leadership; asking for a template, checklist or framework; asking for advice on their own specific situation. Pass a short plain topic, ${TEAM_TOPIC_MIN} to ${TEAM_TOPIC_MAX} characters, for example “Short-term assignment policy” or “Business case for mobility technology”.
+When you use offer_team_help, the whole reply must be one or two short sentences. Say plainly that this is something the team can help with, and nothing more. Example: “That is something our team can help you with directly.”
+Do not include the member’s score, their review or pending status, market scores, or any general benchmark figures in these replies.
+Only include a benchmark figure if it is about the exact subject the member asked about, and then no more than one sentence with its base.
+Do not describe or promise what the team will do, deliver or include. Do not mention benchmarking against peers, price, cost or timing.
+Do NOT use offer_team_help for: legal, tax or immigration rules; which provider to choose; what other organizations do where the benchmark has no data.
+Never attempt to write a policy or give consulting advice in the chat.
+When the member asks about legal, tax, immigration, visa or compliance rules or requirements, reply in one or two short sentences that CBIQ does not give that advice, and call offer_partner_intro with the matching service area, for example Immigration for visa or work permit rules, Tax for tax rules, or Remote work compliance for remote work rules. Give no benchmark figures, do not suggest a custom analysis, and do not call offer_peer_question or offer_team_help for these questions.
 Call these tools before you write your answer.`
 
 const OFFER_PEER_QUESTION_TOOL: Anthropic.Tool = {
@@ -156,7 +160,7 @@ const OFFER_PEER_QUESTION_TOOL: Anthropic.Tool = {
 const OFFER_PARTNER_INTRO_TOOL: Anthropic.Tool = {
   name: "offer_partner_intro",
   description:
-    "Required whenever the member asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor, supplier, firm or company for a Global Mobility service. Records an offer to email them a list of member providers in one service area.",
+    "Required whenever the member asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor, supplier, firm or company for a Global Mobility service, and whenever the member asks about legal, tax, immigration, visa or compliance rules or requirements. Records an offer to email them a list of member providers in one service area.",
   input_schema: {
     type: "object",
     properties: {
@@ -786,7 +790,7 @@ async function classifyProviderQuestion(
     model: MODEL,
     max_tokens: 150,
     system:
-      "Classify a Global Mobility leader's question. It is a provider question only when it asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor, supplier, firm or company for a Global Mobility service. Questions about benchmark figures, such as how many companies outsource a service, are not provider questions. Return the single closest service area, or none. It is a team help question only when the member wants help DOING something rather than KNOWING something: building, writing or reviewing a policy; designing or restructuring a program or team; building a business case; deciding what to fix first after seeing their score or results; preparing something for their board or leadership; asking for a template, checklist or framework; or advice on their own specific situation. Legal, tax or immigration rules, choosing a provider, and what other organizations do are not team help questions. For a team help question return a short topic, otherwise return none as the topic. A question is never both.",
+      "Classify a Global Mobility leader's question. It is a provider question only when it asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor, supplier, firm or company for a Global Mobility service. Questions about legal, tax, immigration, visa or compliance rules or requirements, such as what visa someone needs to work in a country, are also treated as provider questions: return the matching service area, for example Immigration for visa or work permit rules, Tax for tax rules, or Remote work compliance for remote work rules. Questions about benchmark figures, such as how many companies outsource a service, are not provider questions. Return the single closest service area, or none. It is a team help question only when the member wants help DOING something rather than KNOWING something: building, writing or reviewing a policy; designing or restructuring a program or team; building a business case; deciding what to fix first; preparing something for their board or leadership; asking for a template, checklist or framework; or advice on their own specific situation. Legal, tax or immigration rules, choosing a provider, and what other organizations do are not team help questions. For a team help question return a short topic, otherwise return none as the topic. A question is never both.",
     tools: [CLASSIFY_PROVIDER_TOOL],
     tool_choice: { type: "tool", name: CLASSIFY_PROVIDER_TOOL.name },
     messages: [{ role: "user", content: question }],

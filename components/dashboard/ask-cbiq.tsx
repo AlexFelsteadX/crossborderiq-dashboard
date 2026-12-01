@@ -797,7 +797,7 @@ export function AskCbiq({
                             onSubmitTeam={() => void submitTeamForm()}
                           />
                         )}
-                        {showCustomAnalysis && m.status === "done" && CANT_HELP_PATTERN.test(m.content) && (
+                        {showCustomAnalysis && m.status === "done" && !m.signals?.partnerIntro && CANT_HELP_PATTERN.test(m.content) && (
                           <button
                             type="button"
                             onClick={() => openFromAnswer(m.id)}

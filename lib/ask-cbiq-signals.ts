@@ -51,8 +51,7 @@ export const TEAM_TOPIC_MAX = 120
 export const TEAM_NOTE_MAX = 1000
 
 export const TEAM_HELP_BUTTON_LABEL = "Talk to the team"
-export const TEAM_HELP_LINE =
-  "Need help building a policy or working through a challenge? Our team has advised some of the world's largest employers."
+export const TEAM_HELP_LINE = "Need help building a policy or working through a challenge?"
 
 /** Separates the visible answer from the validated signals JSON at the end of the response stream. */
 export const SIGNALS_SEPARATOR = "\u001E"
