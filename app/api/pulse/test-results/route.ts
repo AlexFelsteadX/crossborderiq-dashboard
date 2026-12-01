@@ -29,14 +29,14 @@ function sampleCounts(options: string[]): Record<string, number> {
 
 async function realCounts(questionId: string, options: string[]) {
   const admin = createPulseAdminClient()
-  const { data, error } = await admin.from("pulse_answers").select("answer").eq("question_id", questionId)
+  const { data, error } = await admin.from("pulse_answers").select("answer_option").eq("question_id", questionId)
   if (error) {
     console.error("[v0] test-results answer lookup failed:", error)
     return null
   }
   const counts: Record<string, number> = Object.fromEntries(options.map((o) => [o, 0]))
-  for (const row of (data ?? []) as Array<{ answer: string | null }>) {
-    if (row.answer && row.answer in counts) counts[row.answer] += 1
+  for (const row of (data ?? []) as Array<{ answer_option: string | null }>) {
+    if (row.answer_option && row.answer_option in counts) counts[row.answer_option] += 1
   }
   const total = (data ?? []).length
   return { counts, total }
