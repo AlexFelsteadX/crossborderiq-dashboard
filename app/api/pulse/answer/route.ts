@@ -1,5 +1,6 @@
+import { after } from "next/server"
 import { verifyAnswerToken } from "@/lib/pulse-links"
-import { createPulseAdminClient, getPulseQuestion, isUuid } from "@/lib/pulse-server"
+import { createPulseAdminClient, getPulseQuestion, isUuid, sendPulseResults } from "@/lib/pulse-server"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -36,6 +37,11 @@ export async function POST(req: Request) {
   if (error || !data) {
     console.error("[v0] answer_pulse_by_email failed:", error)
     return Response.json({ ok: false, error: "server_error" }, { status: 500 })
+  }
+
+  const answerCount = Number((data as { answer_count?: unknown }).answer_count)
+  if (Number.isFinite(answerCount) && answerCount >= 10) {
+    after(() => sendPulseResults(questionId))
   }
 
   return Response.json(data)
