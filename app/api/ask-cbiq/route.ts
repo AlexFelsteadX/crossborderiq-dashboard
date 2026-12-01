@@ -188,6 +188,22 @@ const OFFER_TEAM_HELP_TOOL: Anthropic.Tool = {
   },
 }
 
+// A data tool, offered only to the members who get offer_peer_question.
+const PEER_ANSWERS_TOOL: Anthropic.Tool = {
+  name: "get_peer_answers",
+  description:
+    "Results of questions asked to CBIQ members in the Community, separate from the benchmark survey. Each question has its wording, the date it was asked (asked_on), the number of members who answered (base), and a finished whole-number pct for each answer option. Call this when the benchmark does not hold data for the question, before saying there is no data.",
+  input_schema: { type: "object", properties: {} },
+}
+
+const PEER_ANSWER_RULES = `Peer answers. These take priority over the offer_peer_question rule above.
+get_peer_answers returns the results of questions asked to CBIQ members in the Community. They are not part of the benchmark survey.
+When the benchmark does not hold data for the question, call get_peer_answers before saying there is no data and before calling offer_peer_question.
+If a peer question in the results is clearly about the same subject, answer from it, and do not call offer_peer_question for the same question. Only use a peer question that is clearly about the same subject. Never stretch a result to fit a different question.
+If no peer question covers the subject, or get_peer_answers returns no questions, carry on exactly as you otherwise would and call offer_peer_question.
+When you quote a peer answer, make clear it comes from a question asked to CBIQ members, not from the benchmark survey, give the month and year from asked_on, and always give the base in members. Example: “When CBIQ members were asked this in December 2026, 60% said yes (base: 14 members).”
+Use each pct exactly as returned. Never add, combine or recalculate peer percentages. Keep the answer short.`
+
 const SIGNAL_TOOLS = [OFFER_PEER_QUESTION_TOOL, OFFER_PARTNER_INTRO_TOOL, OFFER_TEAM_HELP_TOOL]
 const SIGNAL_TOOL_NAMES = new Set(SIGNAL_TOOLS.map((t) => t.name))
 
@@ -551,6 +567,15 @@ async function runTool(
     case "get_my_summary": {
       const { data, error } = await supabase.rpc("get_my_summary")
       return error ? { error: error.message } : wholePercents(data ?? { has_data: false })
+    }
+
+    case "get_peer_answers": {
+      const { data, error } = await supabase.rpc("get_peer_question_results")
+      if (error) console.error("[ask-cbiq] get_peer_question_results failed:", error.message)
+      // Errors, { ok: false } and an empty list all mean no peer answers; the answer carries on as normal.
+      const questions =
+        !error && isRecord(data) && data.ok === true && Array.isArray(data.questions) ? data.questions : []
+      return questions.length > 0 ? { questions } : { questions: [], note: "No peer answers available." }
     }
 
     case "get_breakdown": {
@@ -940,8 +965,9 @@ export async function POST(request: Request) {
   const { system: baseSystem, tools: tierTools } = TIER_CONFIG[tier]
   // Corporate members only; vendor-tier users and vendor-domain emails never get the hand-off tools.
   const signalsAllowed = tier === "premium" && !isVendorEmail(user.email ?? "")
-  const tools: Anthropic.Tool[] = signalsAllowed ? [...tierTools, ...SIGNAL_TOOLS] : [...tierTools]
-  const allowedTools = new Set(tierTools.map((t) => t.name))
+  const dataTools: Anthropic.Tool[] = signalsAllowed ? [...tierTools, PEER_ANSWERS_TOOL] : [...tierTools]
+  const tools: Anthropic.Tool[] = signalsAllowed ? [...dataTools, ...SIGNAL_TOOLS] : dataTools
+  const allowedTools = new Set(dataTools.map((t) => t.name))
   const resultsPending =
     tier === "premium" &&
     (await hasRecentSurveyCompletion({ id: user.id, email: user.email ?? "" })) &&
@@ -952,6 +978,7 @@ export async function POST(request: Request) {
     ANSWER_RULES,
     FIGURE_RULES,
     signalsAllowed ? SIGNAL_TOOL_RULES : null,
+    signalsAllowed ? PEER_ANSWER_RULES : null,
     resultsPending ? RESULTS_PENDING_RULE : null,
     facts?.text ?? null,
   ]
@@ -1110,9 +1137,23 @@ export async function POST(request: Request) {
           ),
         )
       // A lookup failed and no other data lookup returned figures, so the reply cannot be "no data".
+      const hasPeerAnswers = () =>
+        toolResults.some(
+          (t) =>
+            t.tool === PEER_ANSWERS_TOOL.name &&
+            isRecord(t.result) &&
+            Array.isArray(t.result.questions) &&
+            t.result.questions.length > 0,
+        )
       const retrievalFailed = (text: string) =>
         toolResults.some((t) => isFailedLookup(t.result)) &&
-        !toolResults.some((t) => t.tool !== "get_question_catalog" && !isFailedLookup(t.result)) &&
+        !toolResults.some(
+          (t) =>
+            t.tool !== "get_question_catalog" &&
+            t.tool !== PEER_ANSWERS_TOOL.name &&
+            !isFailedLookup(t.result),
+        ) &&
+        !hasPeerAnswers() &&
         !hasPercentFigure(text)
 
       try {
@@ -1181,6 +1222,8 @@ export async function POST(request: Request) {
           !signals.teamHelp &&
           !signals.peerQuestion &&
           answer &&
+          // An answer quoting a peer question result already covers the subject.
+          !(hasPeerAnswers() && hasPercentFigure(answer)) &&
           NOT_COLLECTED_PATTERN.test(answer) &&
           !/identit|anonymous/i.test(answer)
         ) {
