@@ -50,7 +50,12 @@ const RETRY_EXTRA_TOOL_CALLS = 3
 const MAX_TOKENS = 1500
 const UNVERIFIED_MESSAGE = "I could not confirm that figure against the benchmark. Please try rephrasing your question."
 const RETRIEVAL_FAILED_MESSAGE = "I could not retrieve that from the benchmark just now. Please try again in a moment."
-const CATALOG_TTL_MS = 5 * 60 * 1000
+// The catalog is the same for every member; it is loaded before every question and cached per instance.
+const CATALOG_TTL_MS = 10 * 60 * 1000
+// Data tools whose results can back an answer. A "not covered" answer without one of these is retried.
+const DATA_LOOKUP_TOOLS = new Set(["get_breakdown", "get_trends", "get_market_index", "get_my_summary"])
+const NO_LOOKUP_RETRY_MESSAGE =
+  "Check the catalog provided. If any question in it relates to the member's question, call get_breakdown for it and answer from the result. Only say the benchmark does not cover this if nothing in the catalog relates. Write only the answer for the member."
 // get_breakdown also matches on the question label, so this works without a catalog lookup.
 const OUTSOURCING_QUESTION_LABEL = "Which tasks do you currently outsource to vendor partners?"
 // Per tool call, so ask_cbiq_log rows stay small.
@@ -103,7 +108,15 @@ When the user asks about choosing, finding, comparing, rating, switching or reco
 // Added to both tiers.
 const ANSWER_RULES = `Answer rules:
 Never mention question codes, the system, retrieval, tools or errors. Never apologize. Never say the data “is not retrieving” or “is not available in a retrievable format”.
-Say the benchmark does not hold something only when the question catalog has no question covering the topic, or the question exists but none of its answer options matches what was asked. If a tool returns an error, do not describe it.`
+Say the benchmark does not hold something only when the question catalog has no question covering the topic, or the question exists but none of its answer options matches what was asked. If a tool returns an error, do not describe it.
+Members ask in everyday words, not the survey's wording. Match by subject. For example, a question about using AI matches catalog questions about AI use, even if the wording differs. Before saying the benchmark does not cover something, check every catalog entry for a related subject.`
+
+function catalogContext(questions: CatalogQuestion[]): string {
+  const lines = questions.map(
+    (q) => `- q_code: ${q.q_code} | ${q.question_label}${q.answer_options.length ? ` | options: ${q.answer_options.join("; ")}` : ""}`,
+  )
+  return `BENCHMARK QUESTION CATALOG (${SURVEY_YEAR} survey). This is the full list of questions the benchmark holds, with their q_codes. Pass a q_code to get_breakdown exactly as written here. The catalog lists questions only; it contains no figures, so every figure must still come from a data tool result.\n${lines.join("\n")}`
+}
 
 // Added to both tiers. Figures that break these rules are caught by the check before the answer is sent.
 const FIGURE_RULES = `Figure rules, checked before your answer is sent:
@@ -973,9 +986,21 @@ export async function POST(request: Request) {
     (await hasRecentSurveyCompletion({ id: user.id, email: user.email ?? "" })) &&
     !(await hasLinkedScore(supabase))
   const facts = tier === "premium" ? await memberFacts(supabase) : null
+  // Loaded by the server so the model never has to choose to look up what the benchmark covers.
+  const preloaded = await loadCatalog(supabase).catch((err: unknown) => ({
+    error: err instanceof Error ? err.message : "Catalog load failed.",
+  }))
+  const preloadedCatalog = "error" in preloaded ? null : { survey_year: SURVEY_YEAR, questions: preloaded.questions }
+  if ("error" in preloaded) console.error("[ask-cbiq] catalog preload failed:", preloaded.error)
+  const catalogLogEntry = {
+    tool: "get_question_catalog:server_preload",
+    args: {} as ToolInput,
+    result: "error" in preloaded ? { error: preloaded.error } : { questions: preloaded.questions.length },
+  }
   const system = [
     baseSystem,
     ANSWER_RULES,
+    preloadedCatalog ? catalogContext(preloadedCatalog.questions) : null,
     FIGURE_RULES,
     signalsAllowed ? SIGNAL_TOOL_RULES : null,
     signalsAllowed ? PEER_ANSWER_RULES : null,
@@ -1037,7 +1062,10 @@ export async function POST(request: Request) {
       question,
       answer: answer.trim(),
       tools_called: toolsCalled,
-      tool_results: toolResults.map((t) => ({ tool: t.tool, args: t.args, result: capForLog(t.result) })),
+      tool_results: [
+        catalogLogEntry,
+        ...toolResults.map((t) => ({ tool: t.tool, args: t.args, result: capForLog(t.result) })),
+      ],
       tokens_in: tokensIn,
       tokens_out: tokensOut,
     })
@@ -1132,7 +1160,8 @@ export async function POST(request: Request) {
         findUnverifiedFigures(
           text,
           allowedFigures(
-            toolResults.map((t) => t.result),
+            // The preloaded catalog counts the same as a get_question_catalog call did before.
+            [...(preloadedCatalog ? [preloadedCatalog] : []), ...toolResults.map((t) => t.result)],
             question,
           ),
         )
@@ -1158,6 +1187,13 @@ export async function POST(request: Request) {
 
       try {
         answer = cleanAnswer(await runLoop(MAX_TURNS, MAX_TOOL_CALLS))
+        const madeDataLookup = () => toolResults.some((t) => DATA_LOOKUP_TOOLS.has(t.tool))
+        if (NOT_COLLECTED_PATTERN.test(answer) && !/identit|anonymous/i.test(answer) && !madeDataLookup()) {
+          console.error("[ask-cbiq] not-covered answer without a data lookup, retrying:", { question })
+          toolsCalled.push({ tool: "no_lookup:retry", args: {} })
+          messages.push({ role: "user", content: NO_LOOKUP_RETRY_MESSAGE })
+          answer = cleanAnswer(await runLoop(RETRY_MAX_TURNS, MAX_TOOL_CALLS + RETRY_EXTRA_TOOL_CALLS))
+        }
         let unverified = unverifiedIn(answer)
         if (unverified.length > 0) {
           console.error("[ask-cbiq] unverified figures, retrying:", { question, unverified })
