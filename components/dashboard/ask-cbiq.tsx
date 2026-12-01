@@ -11,6 +11,10 @@ import {
   PARTNER_NOTE_MAX,
   PARTNER_SERVICE_AREAS,
   SIGNALS_SEPARATOR,
+  TEAM_HELP_BUTTON_LABEL,
+  TEAM_HELP_LINE,
+  TEAM_NOTE_MAX,
+  TEAM_TOPIC_MAX,
   isPartnerServiceArea,
   providerListLabel,
   validateSignals,
@@ -70,6 +74,22 @@ type PartnerForm = {
   note: string
   agreed: boolean
   sending: boolean
+}
+
+const TEAM_MESSAGES = {
+  success: "Thanks. The team will reply by email to discuss what you need.",
+  already: "You have already sent this request. The team will be in touch by email.",
+  daily_limit: "You have reached today's limit for requests. Please try again tomorrow.",
+  topic: "Please tell us in a few words what you need help with.",
+  error: "Sorry, this is not available right now.",
+} as const
+
+type TeamForm = {
+  messageId: string
+  topic: string
+  note: string
+  sending: boolean
+  error: string | null
 }
 
 const CANT_HELP_PATTERN =
@@ -161,6 +181,11 @@ function ReplyActions({
   onOpenPartner,
   onChangePartner,
   onSubmitPartner,
+  teamForm,
+  teamOutcome,
+  onOpenTeam,
+  onChangeTeam,
+  onSubmitTeam,
 }: {
   messageId: string
   signals: AskSignals
@@ -171,17 +196,40 @@ function ReplyActions({
   onOpenPartner: (messageId: string, area: PartnerServiceArea) => void
   onChangePartner: (form: PartnerForm | null) => void
   onSubmitPartner: () => void
+  teamForm: TeamForm | null
+  teamOutcome: string | null
+  onOpenTeam: (messageId: string, topic: string) => void
+  onChangeTeam: (form: TeamForm | null) => void
+  onSubmitTeam: () => void
 }) {
   const peer = peerHandoff ? signals.peerQuestion : undefined
   const partner = signals.partnerIntro
-  if (!peer && !partner) return null
+  const team = signals.teamHelp
+  if (!peer && !partner && !team) return null
   const blockedId = `ask-cbiq-peer-blocked-${messageId}`
   const disclaimerId = `ask-cbiq-partner-note-${messageId}`
+  const teamLineId = `ask-cbiq-team-line-${messageId}`
+  const showButtons = !partnerForm && !partnerOutcome && !teamForm && !teamOutcome
 
   return (
     <div className="mt-4 flex flex-col gap-3 border-t border-slate-700/60 pt-4">
-      {!partnerForm && !partnerOutcome && (
+      {team && showButtons && (
+        <p id={teamLineId} className="text-xs leading-relaxed text-slate-400 text-pretty">
+          {TEAM_HELP_LINE}
+        </p>
+      )}
+      {showButtons && (
         <div className="flex flex-wrap gap-2">
+          {team && (
+            <button
+              type="button"
+              onClick={() => onOpenTeam(messageId, team.topic)}
+              aria-describedby={teamLineId}
+              className={peer || partner ? OUTLINE_BUTTON : SOLID_BUTTON}
+            >
+              {TEAM_HELP_BUTTON_LABEL}
+            </button>
+          )}
           {partner && (
             <button
               type="button"
@@ -205,12 +253,12 @@ function ReplyActions({
           )}
         </div>
       )}
-      {peer && !peerHandoff?.canSubmit && !partnerForm && !partnerOutcome && (
+      {peer && !peerHandoff?.canSubmit && showButtons && (
         <p id={blockedId} className="text-xs leading-relaxed text-slate-400 text-pretty">
           {PEER_BLOCKED_LINE}
         </p>
       )}
-      {partner && !partnerForm && !partnerOutcome && (
+      {partner && showButtons && (
         <p id={disclaimerId} className="text-xs leading-relaxed text-slate-500 text-pretty">
           {PARTNER_DISCLAIMER}
         </p>
@@ -296,6 +344,82 @@ function ReplyActions({
           </div>
         </form>
       )}
+
+      {teamOutcome && (
+        <p role="status" className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-2.5 text-sm text-slate-200">
+          {teamOutcome}
+        </p>
+      )}
+
+      {teamForm && (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            onSubmitTeam()
+          }}
+        >
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <label htmlFor={`team-topic-${messageId}`} className="text-xs font-medium text-slate-200">
+                What do you need help with?
+              </label>
+              <span className="text-xs tabular-nums text-slate-500">
+                {teamForm.topic.length}/{TEAM_TOPIC_MAX}
+              </span>
+            </div>
+            <input
+              id={`team-topic-${messageId}`}
+              type="text"
+              value={teamForm.topic}
+              maxLength={TEAM_TOPIC_MAX}
+              required
+              disabled={teamForm.sending}
+              aria-invalid={teamForm.error ? true : undefined}
+              aria-describedby={teamForm.error ? `team-error-${messageId}` : undefined}
+              onChange={(e) => onChangeTeam({ ...teamForm, topic: e.target.value, error: null })}
+              className={DRAWER_FIELD}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-baseline justify-between gap-2">
+              <label htmlFor={`team-note-${messageId}`} className="text-xs font-medium text-slate-200">
+                Anything else we should know? (optional)
+              </label>
+              <span className="text-xs tabular-nums text-slate-500">
+                {teamForm.note.length}/{TEAM_NOTE_MAX}
+              </span>
+            </div>
+            <textarea
+              id={`team-note-${messageId}`}
+              value={teamForm.note}
+              maxLength={TEAM_NOTE_MAX}
+              rows={3}
+              disabled={teamForm.sending}
+              onChange={(e) => onChangeTeam({ ...teamForm, note: e.target.value })}
+              className={`${DRAWER_FIELD} resize-none`}
+            />
+          </div>
+          {teamForm.error && (
+            <p id={`team-error-${messageId}`} role="alert" className="text-xs leading-relaxed text-red-300">
+              {teamForm.error}
+            </p>
+          )}
+          <div className="flex items-center gap-4">
+            <button type="submit" disabled={!teamForm.topic.trim() || teamForm.sending} className={SOLID_BUTTON}>
+              {teamForm.sending ? "Sending…" : "Send request"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeTeam(null)}
+              disabled={teamForm.sending}
+              className="text-sm text-slate-400 underline-offset-2 hover:text-slate-200 hover:underline disabled:opacity-50"
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   )
 }
@@ -311,6 +435,8 @@ export function AskCbiq({
 }: AskCbiqProps = {}) {
   const [partnerForm, setPartnerForm] = useState<PartnerForm | null>(null)
   const [partnerOutcome, setPartnerOutcome] = useState<Record<string, string>>({})
+  const [teamForm, setTeamForm] = useState<TeamForm | null>(null)
+  const [teamOutcome, setTeamOutcome] = useState<Record<string, string>>({})
   const [open, setOpen] = useState(Boolean(initialQuestion))
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState(locked ? "" : (initialQuestion ?? ""))
@@ -396,6 +522,44 @@ export function AskCbiq({
     }
     setPartnerOutcome((prev) => ({ ...prev, [partnerForm.messageId]: outcome }))
     setPartnerForm(null)
+  }
+
+  const openTeamForm = (messageId: string, topic: string) => {
+    setTeamForm({ messageId, topic: topic.slice(0, TEAM_TOPIC_MAX), note: "", sending: false, error: null })
+  }
+
+  const submitTeamForm = async () => {
+    if (!teamForm || teamForm.sending) return
+    const topic = teamForm.topic.trim()
+    if (!topic) {
+      setTeamForm({ ...teamForm, error: TEAM_MESSAGES.topic })
+      return
+    }
+    const index = messages.findIndex((m) => m.id === teamForm.messageId)
+    const question = index > 0 && messages[index - 1]?.role === "user" ? messages[index - 1].content : ""
+    setTeamForm({ ...teamForm, sending: true, error: null })
+    let outcome: string = TEAM_MESSAGES.error
+    try {
+      const res = await fetch("/api/team-help", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic, note: teamForm.note.trim(), question }),
+      })
+      const body = (await res.json().catch(() => null)) as
+        | { ok: true; already_requested?: boolean }
+        | { ok: false; error?: string }
+        | null
+      if (body?.ok) outcome = body.already_requested ? TEAM_MESSAGES.already : TEAM_MESSAGES.success
+      else if (body?.error === "daily_limit") outcome = TEAM_MESSAGES.daily_limit
+      else if (body?.error === "topic") {
+        setTeamForm({ ...teamForm, sending: false, error: TEAM_MESSAGES.topic })
+        return
+      }
+    } catch {
+      outcome = TEAM_MESSAGES.error
+    }
+    setTeamOutcome((prev) => ({ ...prev, [teamForm.messageId]: outcome }))
+    setTeamForm(null)
   }
 
   const handOffToPeers = (draft: PeerQuestionDraft) => {
@@ -626,6 +790,11 @@ export function AskCbiq({
                             onOpenPartner={openPartnerForm}
                             onChangePartner={setPartnerForm}
                             onSubmitPartner={() => void submitPartnerForm()}
+                            teamForm={teamForm?.messageId === m.id ? teamForm : null}
+                            teamOutcome={teamOutcome[m.id] ?? null}
+                            onOpenTeam={openTeamForm}
+                            onChangeTeam={setTeamForm}
+                            onSubmitTeam={() => void submitTeamForm()}
                           />
                         )}
                         {showCustomAnalysis && m.status === "done" && CANT_HELP_PATTERN.test(m.content) && (
