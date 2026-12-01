@@ -42,7 +42,7 @@ import { GapAnalysisPanel } from "./gap-analysis-panel"
 import { YourScorePanel, type ExploreTarget, type MySummary } from "./your-score-panel"
 import { CommunityPanel, type ComposeRequest, type PulseBoard } from "./community-panel"
 import type { PeerQuestionDraft } from "@/lib/ask-cbiq-signals"
-import { OverviewPanel } from "./overview-panel"
+import { OVERVIEW_ASK_EXAMPLES, OVERVIEW_STARTER_QUESTIONS, OverviewPanel } from "./overview-panel"
 
 type DashboardTab = "overview" | "score" | "trends" | "explore" | "community"
 
@@ -2068,10 +2068,7 @@ export function PremiumDashboardClient({
     [defaultTab],
   )
   const [askRequest, setAskRequest] = useState<{ id: number; question: string } | null>(null)
-  const askFromOverview = useCallback(
-    (question: string) => setAskRequest((prev) => ({ id: (prev?.id ?? 0) + 1, question })),
-    [],
-  )
+  const [overviewChatHost, setOverviewChatHost] = useState<HTMLDivElement | null>(null)
   const [freeUnlockOpen, setFreeUnlockOpen] = useState<string | null>(null)
   const {
     data: mySummary,
@@ -2520,6 +2517,15 @@ export function PremiumDashboardClient({
                 initialQuestion={searchParams.get("ask")?.slice(0, 500) || undefined}
                 askRequest={askRequest}
                 peerHandoff={peerHandoff}
+                inline={
+                  showOverview
+                    ? {
+                        host: overviewChatHost,
+                        examples: OVERVIEW_ASK_EXAMPLES,
+                        starters: OVERVIEW_STARTER_QUESTIONS,
+                      }
+                    : null
+                }
               />
             </div>
           </div>
@@ -2536,7 +2542,7 @@ export function PremiumDashboardClient({
               summary={mySummary ?? null}
               summaryLoading={loadingMySummary}
               surveyCompleted={surveyCompleted}
-              onAsk={askFromOverview}
+              chatHostRef={setOverviewChatHost}
               onSelectTab={selectTab}
               onCompose={() => openCompose()}
             />

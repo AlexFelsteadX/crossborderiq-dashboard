@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react"
+import { useState } from "react"
 import type { KeyedMutator } from "swr"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { ArrowRight, Loader2 } from "lucide-react"
@@ -12,8 +12,7 @@ import { cn } from "@/lib/utils"
 import { normalizeResults, type PulseBoard, type PulseLive } from "./community-panel"
 import { COMPONENTS, type MySummary } from "./your-score-panel"
 
-const ASK_LABEL = "Ask a question about Global Mobility programs"
-const ASK_EXAMPLES = [
+export const OVERVIEW_ASK_EXAMPLES = [
   "How many companies my size outsource immigration?",
   "What do most programs keep in-house?",
   "How common is it to outsource tax in my industry?",
@@ -46,16 +45,12 @@ const ASK_EXAMPLES = [
   "How many peers track tax exposure on business travel?",
 ]
 
-function shuffled<T>(items: readonly T[]): T[] {
-  const out = items.slice()
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[out[i], out[j]] = [out[j], out[i]]
-  }
-  return out
-}
-const ASK_ROTATE_MS = 3500
-const ASK_FADE_MS = 300
+export const OVERVIEW_STARTER_QUESTIONS = [
+  "How many companies my size outsource immigration?",
+  "How many programs have AI in production?",
+  "What is the biggest pressure on mobility teams right now?",
+  "How many programs still run on spreadsheets?",
+]
 
 const SURVEY_HREF = "https://www.cbiq.ai/survey"
 
@@ -72,106 +67,21 @@ const LINK = cn(TEXT_SM, "text-brand-teal underline-offset-4 hover:underline", F
 
 type OverviewTarget = "score" | "community"
 
-function AskBox({ onAsk }: { onAsk: (question: string) => void }) {
-  const [value, setValue] = useState("")
-  const [focused, setFocused] = useState(false)
-  // Shuffled after mount so the server and client render the same markup.
-  const [examples, setExamples] = useState<string[] | null>(null)
-  const [exampleIndex, setExampleIndex] = useState(0)
-  const [exampleVisible, setExampleVisible] = useState(true)
-  const inputRef = useRef<HTMLInputElement>(null)
-  const rotating = !focused && value === ""
-
-  useEffect(() => {
-    setExamples(shuffled(ASK_EXAMPLES))
-  }, [])
-
-  useEffect(() => {
-    if (!rotating || !examples) return
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)")
-    if (reducedMotion.matches) {
-      setExampleIndex(0)
-      setExampleVisible(true)
-      return
-    }
-    let fadeTimer: ReturnType<typeof setTimeout> | undefined
-    const interval = setInterval(() => {
-      setExampleVisible(false)
-      fadeTimer = setTimeout(() => {
-        setExampleIndex((i) => (i + 1) % examples.length)
-        setExampleVisible(true)
-      }, ASK_FADE_MS)
-    }, ASK_ROTATE_MS)
-    return () => {
-      clearInterval(interval)
-      if (fadeTimer) clearTimeout(fadeTimer)
-      setExampleVisible(true)
-    }
-  }, [rotating, examples])
-
-  const submit = (e?: FormEvent) => {
-    e?.preventDefault()
-    const q = value.trim()
-    if (!q) {
-      inputRef.current?.focus()
-      return
-    }
-    onAsk(q)
-    setValue("")
-  }
-
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter" && (e.nativeEvent.isComposing || e.keyCode === 229)) e.preventDefault()
-  }
-
+// The conversation itself is rendered into this box by the shared Ask CBIQ chat.
+function AskTheMarket({ chatHostRef }: { chatHostRef: (el: HTMLDivElement | null) => void }) {
   return (
-    <section aria-labelledby="overview-ask-title" className="flex flex-col">
+    <section
+      aria-labelledby="overview-ask-title"
+      className="flex flex-col rounded-xl border border-brand-teal/30 bg-brand-navy-1 p-5 shadow-[0_0_0_1px_rgba(45,212,191,0.04),0_12px_40px_-12px_rgba(45,212,191,0.18)] sm:p-6 lg:h-[440px]"
+    >
       <h2 id="overview-ask-title" className={cn(TEXT_LG, BODY, "text-balance")}>
-        What do you need to know?
+        Ask the market.
       </h2>
-      <p className={cn(TEXT_SM, MUTED, "mt-2")}>Ask the benchmark. If the data cannot answer, your peers can.</p>
-      <form onSubmit={submit} className="relative mt-4">
-        <input
-          id="overview-ask-input"
-          ref={inputRef}
-          type="text"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          onKeyDown={onKeyDown}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          maxLength={1000}
-          aria-label={ASK_LABEL}
-          placeholder={focused ? ASK_LABEL : ""}
-          className={cn(
-            TEXT_SM,
-            "h-14 w-full rounded-lg bg-slate-100 pl-4 pr-24 text-brand-navy placeholder:text-slate-500",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy",
-          )}
-        />
-        {rotating && examples && (
-          <span
-            aria-hidden="true"
-            className={cn(
-              TEXT_SM,
-              "pointer-events-none absolute inset-y-0 left-4 right-24 flex items-center truncate text-slate-500 transition-opacity duration-300 motion-reduce:transition-none",
-              exampleVisible ? "opacity-100" : "opacity-0",
-            )}
-          >
-            {examples[exampleIndex]}
-          </span>
-        )}
-        <button
-          type="submit"
-          className={cn(
-            TEXT_SM,
-            "absolute inset-y-2 right-2 rounded-md bg-brand-teal px-4 font-semibold text-brand-navy opacity-100 transition-colors hover:bg-brand-teal/90",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy",
-          )}
-        >
-          Ask
-        </button>
-      </form>
+      <p className={cn(TEXT_SM, MUTED, "mt-1 text-pretty")}>
+        Answers from Global Mobility leaders, with the number behind every figure. If nobody has answered yet, your
+        question goes to them.
+      </p>
+      <div ref={chatHostRef} className="mt-4 flex min-h-0 flex-1 flex-col" />
     </section>
   )
 }
@@ -230,7 +140,7 @@ function WeeklyQuestion({
   return (
     <section
       aria-labelledby="overview-week-label"
-      className="relative flex flex-col overflow-hidden rounded-xl bg-brand-navy-1 p-6"
+      className="relative flex flex-col overflow-hidden rounded-xl bg-brand-navy-1 px-5 py-4"
     >
       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-brand-teal" />
       <p id="overview-week-label" className={cn(TEXT_SM, MUTED)}>
@@ -249,8 +159,8 @@ function WeeklyQuestion({
         </p>
       ) : (
         <>
-          <h3 className={cn(TEXT_MD, BODY, "mt-2 text-pretty")}>{live.question}</h3>
-          <div className="mt-4">
+          <h3 className={cn("text-base font-semibold leading-snug", BODY, "mt-1 text-pretty")}>{live.question}</h3>
+          <div className="mt-3">
             {!live.my_answer ? (
               <>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -320,7 +230,7 @@ function AskPeersStrip({ onCompose }: { onCompose: () => void }) {
   return (
     <section
       aria-labelledby="overview-peers-title"
-      className="flex flex-col gap-3 rounded-xl bg-brand-teal/[0.08] px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
+      className="flex flex-col gap-3 rounded-xl bg-brand-teal/[0.08] px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6"
     >
       <div className="min-w-0">
         <h2 id="overview-peers-title" className={cn(TEXT_SM, BODY, "font-semibold")}>
@@ -371,7 +281,7 @@ function TalkToTeamCard() {
   return (
     <section
       aria-labelledby="overview-team-title"
-      className={cn("flex flex-col gap-3 rounded-xl border px-6 py-4", HAIRLINE)}
+      className={cn("flex flex-col gap-3 rounded-xl border px-5 py-3", HAIRLINE)}
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
         <div className="min-w-0">
@@ -453,7 +363,7 @@ function LeadersAsking({ items, onSelectTab }: { items: PulseLive[]; onSelectTab
   )
 }
 
-const PANEL = "flex flex-1 flex-col rounded-xl bg-brand-navy-1 p-6"
+const PANEL = "flex flex-col rounded-xl bg-brand-navy-1 px-5 py-4"
 
 const PILLAR_STATEMENTS: Record<(typeof COMPONENTS)[number]["key"], string> = {
   strategy: "A clearly defined mobility strategy",
@@ -488,10 +398,10 @@ function ScoreCard({
   if (resultsPending) {
     return (
       <section aria-labelledby="overview-score-title" className={PANEL} role="status">
-        <h2 id="overview-score-title" className={cn(TEXT_MD, BODY)}>
+        <h2 id="overview-score-title" className={cn("text-base font-semibold leading-snug", BODY)}>
           Your results are on their way
         </h2>
-        <p className={cn(TEXT_SM, MUTED, "mt-2 text-pretty")}>
+        <p className={cn(TEXT_SM, MUTED, "mt-1 text-pretty")}>
           We will email you when your score is ready, usually within one working day.
         </p>
       </section>
@@ -501,17 +411,17 @@ function ScoreCard({
   if (noLinkedScore) {
     return (
       <section aria-labelledby="overview-score-title" className={PANEL}>
-        <h2 id="overview-score-title" className={cn(TEXT_MD, BODY)}>
+        <h2 id="overview-score-title" className={cn("text-base font-semibold leading-snug", BODY)}>
           Get your score
         </h2>
-        <p className={cn(TEXT_SM, MUTED, "mt-2 text-pretty")}>
+        <p className={cn(TEXT_SM, MUTED, "mt-1 text-pretty")}>
           Complete the benchmark to see how your program compares.
         </p>
         <a
           href={SURVEY_HREF}
           target="_blank"
           rel="noopener noreferrer"
-          className={cn(LINK, "mt-4 inline-flex items-center gap-2 self-start")}
+          className={cn(LINK, "mt-2 inline-flex items-center gap-2 self-start")}
         >
           Start the benchmark
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -531,28 +441,28 @@ function ScoreCard({
   }, null)
 
   return (
-    <section aria-labelledby="overview-score-title" className="flex flex-col rounded-xl bg-brand-navy-1 p-6">
+    <section aria-labelledby="overview-score-title" className={PANEL}>
       <p id="overview-score-title" className={cn(TEXT_SM, MUTED)}>
         Your Global Mobility maturity score
       </p>
 
-      <div className="mt-2 flex items-baseline gap-2">
-        <span className="text-[72px] font-bold leading-none tracking-tight tabular-nums text-slate-100">{score}</span>
-        <span className={cn("text-xl tabular-nums", MUTED)}>/ 100</span>
-        <span className="ml-auto text-xl font-semibold text-brand-teal">{band.name}</span>
+      <div className="mt-1 flex items-baseline gap-2">
+        <span className="text-5xl font-bold leading-none tracking-tight tabular-nums text-slate-100">{score}</span>
+        <span className={cn("text-base tabular-nums", MUTED)}>/ 100</span>
+        <span className="ml-auto text-base font-semibold text-brand-teal">{band.name}</span>
       </div>
 
       <BandScale score={score} current={band.name} />
 
       {summary.percentile != null && (
-        <p className={cn(TEXT_SM, BODY, "mt-4")}>
+        <p className={cn(TEXT_SM, BODY, "mt-3")}>
           Higher than <span className="tabular-nums text-brand-teal">{Math.round(summary.percentile)}%</span> of your
           peer group
         </p>
       )}
 
       {biggestGap && (
-        <div className={cn("mt-4 border-t pt-4", HAIRLINE)}>
+        <div className={cn("mt-3 border-t pt-3", HAIRLINE)}>
           <p className={cn("text-xs leading-5", MUTED)}>Your biggest gap</p>
           <p className={cn(TEXT_SM, BODY, "flex items-center gap-2 text-pretty")}>
             <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" aria-hidden="true" />
@@ -564,7 +474,7 @@ function ScoreCard({
       <button
         type="button"
         onClick={() => onSelectTab("score")}
-        className={cn(LINK, "mt-4 inline-flex items-center gap-2 self-start font-semibold")}
+        className={cn(LINK, "mt-3 inline-flex items-center gap-2 self-start font-semibold")}
       >
         See full score
         <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -576,7 +486,7 @@ function ScoreCard({
 function BandScale({ score, current }: { score: number; current: string }) {
   const position = Math.min(Math.max(score, 0), 100)
   return (
-    <div className="mt-4" role="img" aria-label={`Score ${score} of 100, ${current} band`}>
+    <div className="mt-3" role="img" aria-label={`Score ${score} of 100, ${current} band`}>
       <div className="relative">
         <div className="flex h-1.5 gap-0.5">
           {MMI_BANDS.map((b) => (
@@ -598,7 +508,7 @@ function BandScale({ score, current }: { score: number; current: string }) {
           <span
             key={b.name}
             style={{ flexGrow: b.max - b.min + 1, flexBasis: 0 }}
-            className={cn(TEXT_SM, "min-w-0 truncate", b.name === current ? BODY : MUTED)}
+            className={cn("min-w-0 truncate text-xs leading-5", b.name === current ? BODY : MUTED)}
           >
             {b.name}
           </span>
@@ -616,7 +526,7 @@ export function OverviewPanel({
   summary,
   summaryLoading,
   surveyCompleted,
-  onAsk,
+  chatHostRef,
   onSelectTab,
   onCompose,
 }: {
@@ -627,7 +537,8 @@ export function OverviewPanel({
   summary: MySummary | null
   summaryLoading: boolean
   surveyCompleted: boolean
-  onAsk: (question: string) => void
+  /** Receives the element the shared Ask CBIQ conversation renders into. */
+  chatHostRef: (el: HTMLDivElement | null) => void
   onSelectTab: (tab: OverviewTarget) => void
   onCompose: () => void
 }) {
@@ -650,29 +561,41 @@ export function OverviewPanel({
   }
 
   return (
-    <div className="flex flex-col gap-8 lg:flex-row lg:items-stretch">
-      <div className="flex min-w-0 flex-col gap-6 lg:w-[60%]">
-        <div className="mb-2">
-          <AskBox onAsk={onAsk} />
+    // On mobile both columns dissolve (`contents`) so `order` can put the chat first,
+    // then this week's question, then the rest.
+    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
+      <div className="contents lg:flex lg:w-[62%] lg:min-w-0 lg:flex-col lg:gap-4">
+        <div className="order-1 lg:order-none">
+          <AskTheMarket chatHostRef={chatHostRef} />
         </div>
-        <WeeklyQuestion
-          key={featured?.id ?? "none"}
-          live={featured}
-          onAnswer={answer}
-          communityAvailable={communityAvailable}
-          onSelectTab={onSelectTab}
-        />
-        <AskPeersStrip onCompose={onCompose} />
-        <LeadersAsking items={others} onSelectTab={onSelectTab} />
+        <div className="order-4 lg:order-none">
+          <AskPeersStrip onCompose={onCompose} />
+        </div>
+        <div className="order-6 lg:order-none">
+          <LeadersAsking items={others} onSelectTab={onSelectTab} />
+        </div>
       </div>
-      <div className="flex min-w-0 flex-col gap-6 lg:flex-1">
-        <ScoreCard
-          summary={summary}
-          loading={summaryLoading}
-          surveyCompleted={surveyCompleted}
-          onSelectTab={onSelectTab}
-        />
-        <TalkToTeamCard />
+      <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-4">
+        <div className="order-3 lg:order-none">
+          <ScoreCard
+            summary={summary}
+            loading={summaryLoading}
+            surveyCompleted={surveyCompleted}
+            onSelectTab={onSelectTab}
+          />
+        </div>
+        <div className="order-2 lg:order-none">
+          <WeeklyQuestion
+            key={featured?.id ?? "none"}
+            live={featured}
+            onAnswer={answer}
+            communityAvailable={communityAvailable}
+            onSelectTab={onSelectTab}
+          />
+        </div>
+        <div className="order-5 lg:order-none">
+          <TalkToTeamCard />
+        </div>
       </div>
     </div>
   )

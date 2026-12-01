@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { createPortal } from "react-dom"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import Link from "next/link"
@@ -55,6 +56,69 @@ interface AskCbiqProps {
   askRequest?: { id: number; question: string } | null
   /** Corporate only: lets a reply's peer poll draft be handed to the Community ask form. */
   peerHandoff?: { canSubmit: boolean; onAsk: (draft: PeerQuestionDraft) => void } | null
+  /**
+   * Also renders the same conversation into `host` (for example on a page), sharing
+   * every message, form and counter with the drawer.
+   */
+  inline?: InlineChatOptions | null
+}
+
+export interface InlineChatOptions {
+  host: HTMLElement | null
+  /** Rotating placeholder examples for the inline input. */
+  examples: readonly string[]
+  /** Starter chips shown under the inline input until the first question. */
+  starters: readonly string[]
+}
+
+const INLINE_INPUT_LABEL = "Ask a question about Global Mobility programs"
+const ROTATE_MS = 3500
+const FADE_MS = 300
+
+function shuffled<T>(items: readonly T[]): T[] {
+  const out = items.slice()
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[out[i], out[j]] = [out[j], out[i]]
+  }
+  return out
+}
+
+function useRotatingExample(source: readonly string[] | undefined, active: boolean) {
+  // Shuffled after mount so the server and client render the same markup.
+  const [examples, setExamples] = useState<string[] | null>(null)
+  const [index, setIndex] = useState(0)
+  const [visible, setVisible] = useState(true)
+  const sourceKey = source?.join("\n") ?? ""
+
+  useEffect(() => {
+    setExamples(sourceKey ? shuffled(sourceKey.split("\n")) : null)
+    setIndex(0)
+  }, [sourceKey])
+
+  useEffect(() => {
+    if (!active || !examples) return
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setIndex(0)
+      setVisible(true)
+      return
+    }
+    let fadeTimer: ReturnType<typeof setTimeout> | undefined
+    const interval = setInterval(() => {
+      setVisible(false)
+      fadeTimer = setTimeout(() => {
+        setIndex((i) => (i + 1) % examples.length)
+        setVisible(true)
+      }, FADE_MS)
+    }, ROTATE_MS)
+    return () => {
+      clearInterval(interval)
+      if (fadeTimer) clearTimeout(fadeTimer)
+      setVisible(true)
+    }
+  }, [active, examples])
+
+  return { text: examples?.[index] ?? null, visible }
 }
 
 const PEER_BLOCKED_LINE = "You already have a live question in the Community. You can ask another when it closes."
@@ -172,6 +236,7 @@ const DRAWER_FIELD =
   "w-full rounded-lg border border-slate-700/60 bg-brand-navy-3/80 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-primary/50 focus:outline-none disabled:opacity-60"
 
 function ReplyActions({
+  idPrefix,
   messageId,
   signals,
   peerHandoff,
@@ -187,6 +252,7 @@ function ReplyActions({
   onChangeTeam,
   onSubmitTeam,
 }: {
+  idPrefix: string
   messageId: string
   signals: AskSignals
   peerHandoff: AskCbiqProps["peerHandoff"]
@@ -206,9 +272,9 @@ function ReplyActions({
   const partner = signals.partnerIntro
   const team = signals.teamHelp
   if (!peer && !partner && !team) return null
-  const blockedId = `ask-cbiq-peer-blocked-${messageId}`
-  const disclaimerId = `ask-cbiq-partner-note-${messageId}`
-  const teamLineId = `ask-cbiq-team-line-${messageId}`
+  const blockedId = `${idPrefix}-peer-blocked-${messageId}`
+  const disclaimerId = `${idPrefix}-partner-note-${messageId}`
+  const teamLineId = `${idPrefix}-team-line-${messageId}`
   const showButtons = !partnerForm && !partnerOutcome && !teamForm && !teamOutcome
 
   return (
@@ -279,11 +345,11 @@ function ReplyActions({
           }}
         >
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={`partner-area-${messageId}`} className="text-xs font-medium text-slate-200">
+            <label htmlFor={`${idPrefix}-partner-area-${messageId}`} className="text-xs font-medium text-slate-200">
               Service area
             </label>
             <select
-              id={`partner-area-${messageId}`}
+              id={`${idPrefix}-partner-area-${messageId}`}
               value={partnerForm.area}
               disabled={partnerForm.sending}
               onChange={(e) => {
@@ -300,7 +366,7 @@ function ReplyActions({
           </div>
           <div className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-2">
-              <label htmlFor={`partner-note-${messageId}`} className="text-xs font-medium text-slate-200">
+              <label htmlFor={`${idPrefix}-partner-note-${messageId}`} className="text-xs font-medium text-slate-200">
                 Anything specific you are looking for?
               </label>
               <span className="text-xs tabular-nums text-slate-500">
@@ -308,7 +374,7 @@ function ReplyActions({
               </span>
             </div>
             <textarea
-              id={`partner-note-${messageId}`}
+              id={`${idPrefix}-partner-note-${messageId}`}
               value={partnerForm.note}
               maxLength={PARTNER_NOTE_MAX}
               rows={3}
@@ -361,7 +427,7 @@ function ReplyActions({
         >
           <div className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-2">
-              <label htmlFor={`team-topic-${messageId}`} className="text-xs font-medium text-slate-200">
+              <label htmlFor={`${idPrefix}-team-topic-${messageId}`} className="text-xs font-medium text-slate-200">
                 What do you need help with?
               </label>
               <span className="text-xs tabular-nums text-slate-500">
@@ -369,21 +435,21 @@ function ReplyActions({
               </span>
             </div>
             <input
-              id={`team-topic-${messageId}`}
+              id={`${idPrefix}-team-topic-${messageId}`}
               type="text"
               value={teamForm.topic}
               maxLength={TEAM_TOPIC_MAX}
               required
               disabled={teamForm.sending}
               aria-invalid={teamForm.error ? true : undefined}
-              aria-describedby={teamForm.error ? `team-error-${messageId}` : undefined}
+              aria-describedby={teamForm.error ? `${idPrefix}-team-error-${messageId}` : undefined}
               onChange={(e) => onChangeTeam({ ...teamForm, topic: e.target.value, error: null })}
               className={DRAWER_FIELD}
             />
           </div>
           <div className="flex flex-col gap-1.5">
             <div className="flex items-baseline justify-between gap-2">
-              <label htmlFor={`team-note-${messageId}`} className="text-xs font-medium text-slate-200">
+              <label htmlFor={`${idPrefix}-team-note-${messageId}`} className="text-xs font-medium text-slate-200">
                 Anything else we should know? (optional)
               </label>
               <span className="text-xs tabular-nums text-slate-500">
@@ -391,7 +457,7 @@ function ReplyActions({
               </span>
             </div>
             <textarea
-              id={`team-note-${messageId}`}
+              id={`${idPrefix}-team-note-${messageId}`}
               value={teamForm.note}
               maxLength={TEAM_NOTE_MAX}
               rows={3}
@@ -401,7 +467,7 @@ function ReplyActions({
             />
           </div>
           {teamForm.error && (
-            <p id={`team-error-${messageId}`} role="alert" className="text-xs leading-relaxed text-red-300">
+            <p id={`${idPrefix}-team-error-${messageId}`} role="alert" className="text-xs leading-relaxed text-red-300">
               {teamForm.error}
             </p>
           )}
@@ -432,7 +498,11 @@ export function AskCbiq({
   initialQuestion,
   askRequest,
   peerHandoff = null,
+  inline = null,
 }: AskCbiqProps = {}) {
+  const inlineHost = inline?.host ?? null
+  const [inlineFocused, setInlineFocused] = useState(false)
+  const inlineInputRef = useRef<HTMLTextAreaElement>(null)
   const [partnerForm, setPartnerForm] = useState<PartnerForm | null>(null)
   const [partnerOutcome, setPartnerOutcome] = useState<Record<string, string>>({})
   const [teamForm, setTeamForm] = useState<TeamForm | null>(null)
@@ -445,7 +515,8 @@ export function AskCbiq({
   const [requestDraft, setRequestDraft] = useState<CustomRequestDraft | null>(null)
   const [requestStatus, setRequestStatus] = useState<CustomRequestStatus>("idle")
   const [requestError, setRequestError] = useState<string | null>(null)
-  const threadEndRef = useRef<HTMLDivElement>(null)
+  const drawerScrollRef = useRef<HTMLDivElement>(null)
+  const inlineScrollRef = useRef<HTMLDivElement>(null)
   const abortRef = useRef<AbortController | null>(null)
   const showCustomAnalysis = customAnalysis && !locked
 
@@ -568,9 +639,12 @@ export function AskCbiq({
     peerHandoff.onAsk(draft)
   }
 
+  // Scrolls each thread inside its own box, so the page around an inline chat never moves.
   useEffect(() => {
-    threadEndRef.current?.scrollIntoView({ block: "end" })
-  }, [messages])
+    for (const el of [drawerScrollRef.current, inlineScrollRef.current]) {
+      if (el) el.scrollTop = el.scrollHeight
+    }
+  }, [messages, open, inlineHost])
 
   useEffect(() => () => abortRef.current?.abort(), [])
 
@@ -686,6 +760,288 @@ export function AskCbiq({
   }
 
   const canSend = !locked && input.trim().length > 0 && !streaming && remaining !== 0
+  const hasMessages = messages.length > 0
+  const inlineExample = useRotatingExample(
+    inline?.examples,
+    Boolean(inlineHost) && !inlineFocused && input === "" && !streaming && !locked,
+  )
+
+  const renderMessages = (idPrefix: string) => (
+    <ul className="flex flex-col gap-4">
+      {messages.map((m) =>
+        m.role === "user" ? (
+          <li key={m.id} className="flex justify-end">
+            <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-primary/15 px-4 py-2.5 text-sm text-slate-100">
+              {m.content}
+            </div>
+          </li>
+        ) : (
+          <li key={m.id} className="flex justify-start">
+            <div
+              className={`max-w-[92%] rounded-2xl rounded-bl-sm border px-4 py-3 text-sm ${
+                m.status === "error"
+                  ? "border-red-500/30 bg-red-500/10 text-red-200"
+                  : "border-slate-700/60 bg-brand-navy-3/60 text-slate-300"
+              }`}
+            >
+              {m.status === "streaming" && !m.content ? (
+                <span role="status" className="inline-flex items-center gap-2 py-0.5 text-slate-400">
+                  <span className="inline-flex gap-1" aria-hidden="true">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70" />
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70 [animation-delay:150ms]" />
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70 [animation-delay:300ms]" />
+                  </span>
+                  Checking the benchmark...
+                </span>
+              ) : m.status === "error" ? (
+                <div className="flex flex-col items-start gap-2">
+                  <p>{m.content}</p>
+                  {m.retryable && (
+                    <button
+                      type="button"
+                      onClick={() => retry(m.id)}
+                      disabled={streaming}
+                      className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline disabled:opacity-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                      Retry
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+                  {m.content}
+                </ReactMarkdown>
+              )}
+              {m.status === "done" && !locked && m.signals && (
+                <ReplyActions
+                  idPrefix={idPrefix}
+                  messageId={m.id}
+                  signals={m.signals}
+                  peerHandoff={peerHandoff}
+                  onPeers={handOffToPeers}
+                  partnerForm={partnerForm?.messageId === m.id ? partnerForm : null}
+                  partnerOutcome={partnerOutcome[m.id] ?? null}
+                  onOpenPartner={openPartnerForm}
+                  onChangePartner={setPartnerForm}
+                  onSubmitPartner={() => void submitPartnerForm()}
+                  teamForm={teamForm?.messageId === m.id ? teamForm : null}
+                  teamOutcome={teamOutcome[m.id] ?? null}
+                  onOpenTeam={openTeamForm}
+                  onChangeTeam={setTeamForm}
+                  onSubmitTeam={() => void submitTeamForm()}
+                />
+              )}
+              {showCustomAnalysis && m.status === "done" && !m.signals?.partnerIntro && CANT_HELP_PATTERN.test(m.content) && (
+                <button
+                  type="button"
+                  onClick={() => openFromAnswer(m.id)}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-medium text-primary transition-colors hover:border-primary/60 hover:bg-primary/20"
+                >
+                  <FileSearch className="h-3.5 w-3.5" aria-hidden="true" />
+                  Request this as a custom analysis
+                </button>
+              )}
+            </div>
+          </li>
+        ),
+      )}
+    </ul>
+  )
+
+  const renderLocked = (className: string) => (
+    <div className={className}>
+      <div className="flex items-center gap-2 rounded-xl border border-slate-700/60 bg-brand-navy-3/60 px-4 py-3 text-sm text-slate-400">
+        <Lock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+        {LOCKED_INPUT_LINE}
+      </div>
+      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs leading-relaxed text-slate-400 text-pretty">{UNLOCK_LINE}</p>
+        <Link
+          href={UNLOCK_HREF}
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-brand-navy transition-colors hover:bg-primary/90"
+        >
+          <Lock className="h-4 w-4" aria-hidden="true" />
+          Unlock full access
+        </Link>
+      </div>
+    </div>
+  )
+
+  const renderCustomRequest = (idPrefix: string, className: string) =>
+    showCustomAnalysis && requestDraft ? (
+      <div className={className}>
+        {requestStatus === "sent" ? (
+          <div className="flex items-start justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3">
+            <p className="text-sm text-slate-200" role="status">
+              {CUSTOM_REQUEST_SENT_LINE}
+            </p>
+            <button
+              type="button"
+              onClick={() => setRequestDraft(null)}
+              aria-label="Close"
+              className="shrink-0 text-slate-400 hover:text-slate-200"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        ) : (
+          <form
+            className="rounded-xl border border-primary/30 bg-brand-navy-3/60 p-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void submitCustomRequest()
+            }}
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <label htmlFor={`${idPrefix}-custom-request`} className="text-sm font-medium text-slate-100">
+                Request custom analysis
+              </label>
+              <button
+                type="button"
+                onClick={() => setRequestDraft(null)}
+                aria-label="Cancel custom analysis request"
+                className="text-slate-400 hover:text-slate-200"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <textarea
+              id={`${idPrefix}-custom-request`}
+              value={requestDraft.text}
+              onChange={(e) => setRequestDraft({ ...requestDraft, text: e.target.value })}
+              rows={3}
+              maxLength={MAX_CUSTOM_REQUEST_CHARS}
+              disabled={requestStatus === "sending"}
+              placeholder="Describe the analysis you need…"
+              className="w-full resize-none rounded-lg border border-slate-700/60 bg-transparent px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-primary/50 focus:outline-none disabled:opacity-60"
+            />
+            {requestError && (
+              <p className="mt-2 text-xs text-red-300" role="alert">
+                {requestError}
+              </p>
+            )}
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <p className="text-xs leading-relaxed text-slate-400 text-pretty">{CUSTOM_REQUEST_SLA_LINE}</p>
+              <button
+                type="submit"
+                disabled={!requestDraft.text.trim() || requestStatus === "sending"}
+                className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-brand-navy-3 transition-opacity hover:opacity-90 disabled:opacity-40"
+              >
+                {requestStatus === "sending" ? "Sending…" : "Send"}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    ) : null
+
+  const renderFooter = () =>
+    showCustomAnalysis || remaining !== null ? (
+      <div className="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500">
+        {showCustomAnalysis ? (
+          <button
+            type="button"
+            onClick={openFromFooter}
+            className="text-left text-slate-400 transition-colors hover:text-primary"
+          >
+            Need something deeper? <span className="underline underline-offset-2">Request custom analysis.</span>
+          </button>
+        ) : (
+          <span />
+        )}
+        {remaining !== null && (
+          <span className="shrink-0">
+            {remaining} {remaining === 1 ? "question" : "questions"} left today
+          </span>
+        )}
+      </div>
+    ) : null
+
+  const inlineBody = inline ? (
+    <div className={`flex min-h-0 flex-1 flex-col gap-3 ${hasMessages ? "" : "overflow-y-auto"}`}>
+      {hasMessages && (
+        <div
+          ref={inlineScrollRef}
+          aria-live="polite"
+          className="max-h-[60vh] min-h-0 overflow-y-auto overscroll-contain pr-1 lg:max-h-none lg:flex-1"
+        >
+          {renderMessages("ask-cbiq-inline")}
+        </div>
+      )}
+      {renderCustomRequest("ask-cbiq-inline", "")}
+      {locked ? (
+        renderLocked("")
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!input.trim()) {
+              inlineInputRef.current?.focus()
+              return
+            }
+            void send(input, messages)
+          }}
+        >
+          <div className="relative">
+            <label htmlFor="ask-cbiq-inline-input" className="sr-only">
+              {INLINE_INPUT_LABEL}
+            </label>
+            <textarea
+              id="ask-cbiq-inline-input"
+              ref={inlineInputRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={onKeyDown}
+              onFocus={() => setInlineFocused(true)}
+              onBlur={() => setInlineFocused(false)}
+              rows={hasMessages ? 2 : 3}
+              maxLength={1000}
+              disabled={streaming}
+              placeholder={streaming ? "Answering…" : inlineFocused || !inlineExample.text ? INLINE_INPUT_LABEL : ""}
+              className="block w-full resize-none rounded-lg bg-slate-100 py-3 pl-4 pr-24 text-sm leading-6 text-brand-navy placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy-1 disabled:opacity-70"
+            />
+            {!inlineFocused && input === "" && !streaming && inlineExample.text && (
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute left-4 right-24 top-3 truncate text-sm leading-6 text-slate-500 transition-opacity duration-300 motion-reduce:transition-none ${
+                  inlineExample.visible ? "opacity-100" : "opacity-0"
+                }`}
+              >
+                {inlineExample.text}
+              </span>
+            )}
+            <button
+              type="submit"
+              disabled={streaming || remaining === 0}
+              className="absolute bottom-2 right-2 h-10 rounded-md bg-brand-teal px-5 text-sm font-semibold text-brand-navy transition-colors hover:bg-brand-teal/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-navy disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Ask
+            </button>
+          </div>
+          {renderFooter()}
+        </form>
+      )}
+      {!hasMessages && !locked && inline.starters.length > 0 && (
+        <div className="flex flex-col gap-2">
+          <p className="text-xs font-medium uppercase tracking-wider text-slate-500">Try asking</p>
+          <div className="flex flex-wrap gap-2">
+            {inline.starters.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => void send(q, messages)}
+                disabled={streaming || remaining === 0}
+                className="rounded-full border border-primary/30 bg-brand-navy-3/60 px-3 py-1.5 text-left text-sm text-slate-200 transition-colors hover:border-primary/60 hover:bg-primary/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:opacity-50"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  ) : null
 
   return (
     <>
@@ -698,6 +1054,8 @@ export function AskCbiq({
         Ask CBIQ
         <BetaTag />
       </button>
+
+      {inlineHost && inlineBody ? createPortal(inlineBody, inlineHost) : null}
 
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
@@ -714,8 +1072,10 @@ export function AskCbiq({
             </SheetDescription>
           </SheetHeader>
 
-          <div className="flex-1 overflow-y-auto px-5 py-5" aria-live="polite">
-            {messages.length === 0 ? (
+          <div ref={drawerScrollRef} className="flex-1 overflow-y-auto px-5 py-5" aria-live="polite">
+            {hasMessages ? (
+              renderMessages("ask-cbiq")
+            ) : (
               <div className="flex h-full flex-col justify-end gap-3">
                 <p className="text-xs font-medium uppercase tracking-wider text-slate-500">Try asking</p>
                 <div className="flex flex-col items-start gap-2">
@@ -732,229 +1092,48 @@ export function AskCbiq({
                   ))}
                 </div>
               </div>
-            ) : (
-              <ul className="flex flex-col gap-4">
-                {messages.map((m) =>
-                  m.role === "user" ? (
-                    <li key={m.id} className="flex justify-end">
-                      <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-primary/15 px-4 py-2.5 text-sm text-slate-100">
-                        {m.content}
-                      </div>
-                    </li>
-                  ) : (
-                    <li key={m.id} className="flex justify-start">
-                      <div
-                        className={`max-w-[92%] rounded-2xl rounded-bl-sm border px-4 py-3 text-sm ${
-                          m.status === "error"
-                            ? "border-red-500/30 bg-red-500/10 text-red-200"
-                            : "border-slate-700/60 bg-brand-navy-3/60 text-slate-300"
-                        }`}
-                      >
-                        {m.status === "streaming" && !m.content ? (
-                          <span role="status" className="inline-flex items-center gap-2 py-0.5 text-slate-400">
-                            <span className="inline-flex gap-1" aria-hidden="true">
-                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70" />
-                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70 [animation-delay:150ms]" />
-                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary/70 [animation-delay:300ms]" />
-                            </span>
-                            Checking the benchmark...
-                          </span>
-                        ) : m.status === "error" ? (
-                          <div className="flex flex-col items-start gap-2">
-                            <p>{m.content}</p>
-                            {m.retryable && (
-                              <button
-                                type="button"
-                                onClick={() => retry(m.id)}
-                                disabled={streaming}
-                                className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline disabled:opacity-50"
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                                Retry
-                              </button>
-                            )}
-                          </div>
-                        ) : (
-                          <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-                            {m.content}
-                          </ReactMarkdown>
-                        )}
-                        {m.status === "done" && !locked && m.signals && (
-                          <ReplyActions
-                            messageId={m.id}
-                            signals={m.signals}
-                            peerHandoff={peerHandoff}
-                            onPeers={handOffToPeers}
-                            partnerForm={partnerForm?.messageId === m.id ? partnerForm : null}
-                            partnerOutcome={partnerOutcome[m.id] ?? null}
-                            onOpenPartner={openPartnerForm}
-                            onChangePartner={setPartnerForm}
-                            onSubmitPartner={() => void submitPartnerForm()}
-                            teamForm={teamForm?.messageId === m.id ? teamForm : null}
-                            teamOutcome={teamOutcome[m.id] ?? null}
-                            onOpenTeam={openTeamForm}
-                            onChangeTeam={setTeamForm}
-                            onSubmitTeam={() => void submitTeamForm()}
-                          />
-                        )}
-                        {showCustomAnalysis && m.status === "done" && !m.signals?.partnerIntro && CANT_HELP_PATTERN.test(m.content) && (
-                          <button
-                            type="button"
-                            onClick={() => openFromAnswer(m.id)}
-                            className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-medium text-primary transition-colors hover:border-primary/60 hover:bg-primary/20"
-                          >
-                            <FileSearch className="h-3.5 w-3.5" aria-hidden="true" />
-                            Request this as a custom analysis
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  ),
-                )}
-              </ul>
             )}
-            <div ref={threadEndRef} />
           </div>
 
           {locked ? (
-            <div className="border-t border-slate-700/60 p-4">
-              <div className="flex items-center gap-2 rounded-xl border border-slate-700/60 bg-brand-navy-3/60 px-4 py-3 text-sm text-slate-400">
-                <Lock className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                {LOCKED_INPUT_LINE}
-              </div>
-              <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-xs leading-relaxed text-slate-400 text-pretty">{UNLOCK_LINE}</p>
-                <Link
-                  href={UNLOCK_HREF}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-brand-navy transition-colors hover:bg-primary/90"
-                >
-                  <Lock className="h-4 w-4" aria-hidden="true" />
-                  Unlock full access
-                </Link>
-              </div>
-            </div>
+            renderLocked("border-t border-slate-700/60 p-4")
           ) : (
-          <>
-          {showCustomAnalysis && requestDraft && (
-            <div className="border-t border-slate-700/60 px-4 pt-4">
-              {requestStatus === "sent" ? (
-                <div className="flex items-start justify-between gap-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3">
-                  <p className="text-sm text-slate-200" role="status">
-                    {CUSTOM_REQUEST_SENT_LINE}
-                  </p>
+            <>
+              {renderCustomRequest("ask-cbiq", "border-t border-slate-700/60 px-4 pt-4")}
+              <form
+                className="border-t border-slate-700/60 p-4"
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  void send(input, messages)
+                }}
+              >
+                <div className="flex items-end gap-2 rounded-xl border border-slate-700/60 bg-brand-navy-3/60 p-2 focus-within:border-primary/50">
+                  <label htmlFor="ask-cbiq-input" className="sr-only">
+                    Ask a question about the benchmark
+                  </label>
+                  <textarea
+                    id="ask-cbiq-input"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={onKeyDown}
+                    rows={2}
+                    maxLength={1000}
+                    disabled={streaming}
+                    placeholder={streaming ? "Answering…" : "Ask about the benchmark…"}
+                    className="max-h-40 flex-1 resize-none bg-transparent px-2 py-1 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none disabled:opacity-60"
+                  />
                   <button
-                    type="button"
-                    onClick={() => setRequestDraft(null)}
-                    aria-label="Close"
-                    className="shrink-0 text-slate-400 hover:text-slate-200"
+                    type="submit"
+                    disabled={!canSend}
+                    aria-label="Send question"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-brand-navy-3 transition-opacity hover:opacity-90 disabled:opacity-40"
                   >
-                    <X className="h-4 w-4" aria-hidden="true" />
+                    <ArrowUp className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
-              ) : (
-                <form
-                  className="rounded-xl border border-primary/30 bg-brand-navy-3/60 p-3"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    void submitCustomRequest()
-                  }}
-                >
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <label htmlFor="ask-cbiq-custom-request" className="text-sm font-medium text-slate-100">
-                      Request custom analysis
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setRequestDraft(null)}
-                      aria-label="Cancel custom analysis request"
-                      className="text-slate-400 hover:text-slate-200"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                  </div>
-                  <textarea
-                    id="ask-cbiq-custom-request"
-                    value={requestDraft.text}
-                    onChange={(e) => setRequestDraft({ ...requestDraft, text: e.target.value })}
-                    rows={3}
-                    maxLength={MAX_CUSTOM_REQUEST_CHARS}
-                    disabled={requestStatus === "sending"}
-                    placeholder="Describe the analysis you need…"
-                    className="w-full resize-none rounded-lg border border-slate-700/60 bg-transparent px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-primary/50 focus:outline-none disabled:opacity-60"
-                  />
-                  {requestError && (
-                    <p className="mt-2 text-xs text-red-300" role="alert">
-                      {requestError}
-                    </p>
-                  )}
-                  <div className="mt-2 flex items-center justify-between gap-3">
-                    <p className="text-xs leading-relaxed text-slate-400 text-pretty">{CUSTOM_REQUEST_SLA_LINE}</p>
-                    <button
-                      type="submit"
-                      disabled={!requestDraft.text.trim() || requestStatus === "sending"}
-                      className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-sm font-semibold text-brand-navy-3 transition-opacity hover:opacity-90 disabled:opacity-40"
-                    >
-                      {requestStatus === "sending" ? "Sending…" : "Send"}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          )}
-          <form
-            className="border-t border-slate-700/60 p-4"
-            onSubmit={(e) => {
-              e.preventDefault()
-              void send(input, messages)
-            }}
-          >
-            <div className="flex items-end gap-2 rounded-xl border border-slate-700/60 bg-brand-navy-3/60 p-2 focus-within:border-primary/50">
-              <label htmlFor="ask-cbiq-input" className="sr-only">
-                Ask a question about the benchmark
-              </label>
-              <textarea
-                id="ask-cbiq-input"
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={onKeyDown}
-                rows={2}
-                maxLength={1000}
-                disabled={streaming}
-                placeholder={streaming ? "Answering…" : "Ask about the benchmark…"}
-                className="max-h-40 flex-1 resize-none bg-transparent px-2 py-1 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none disabled:opacity-60"
-              />
-              <button
-                type="submit"
-                disabled={!canSend}
-                aria-label="Send question"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary text-brand-navy-3 transition-opacity hover:opacity-90 disabled:opacity-40"
-              >
-                <ArrowUp className="h-4 w-4" aria-hidden="true" />
-              </button>
-            </div>
-            {(showCustomAnalysis || remaining !== null) && (
-              <div className="mt-2 flex items-center justify-between gap-3 text-xs text-slate-500">
-                {showCustomAnalysis ? (
-                  <button
-                    type="button"
-                    onClick={openFromFooter}
-                    className="text-left text-slate-400 transition-colors hover:text-primary"
-                  >
-                    Need something deeper?{" "}
-                    <span className="underline underline-offset-2">Request custom analysis.</span>
-                  </button>
-                ) : (
-                  <span />
-                )}
-                {remaining !== null && (
-                  <span className="shrink-0">
-                    {remaining} {remaining === 1 ? "question" : "questions"} left today
-                  </span>
-                )}
-              </div>
-            )}
-          </form>
-          </>
+                {renderFooter()}
+              </form>
+            </>
           )}
         </SheetContent>
       </Sheet>
