@@ -46,6 +46,13 @@ export const PEER_OPTION_MAX = 60
 export const PEER_OPTIONS_MIN = 2
 export const PEER_OPTIONS_MAX = 5
 export const PARTNER_NOTE_MAX = 500
+export const TEAM_TOPIC_MIN = 2
+export const TEAM_TOPIC_MAX = 120
+export const TEAM_NOTE_MAX = 1000
+
+export const TEAM_HELP_BUTTON_LABEL = "Talk to the team"
+export const TEAM_HELP_LINE =
+  "Need help building a policy or working through a challenge? Our team has advised some of the world's largest employers."
 
 /** Separates the visible answer from the validated signals JSON at the end of the response stream. */
 export const SIGNALS_SEPARATOR = "\u001E"
@@ -58,6 +65,7 @@ export interface PeerQuestionDraft {
 export interface AskSignals {
   peerQuestion?: PeerQuestionDraft
   partnerIntro?: { serviceArea: PartnerServiceArea }
+  teamHelp?: { topic: string }
 }
 
 export function isPartnerServiceArea(value: unknown): value is PartnerServiceArea {
@@ -84,15 +92,27 @@ function validPeerQuestion(raw: unknown): PeerQuestionDraft | undefined {
   return { question: q, options: list }
 }
 
+/** A cleaned team help topic within the length limits, or null. */
+export function validTeamTopic(value: unknown): string | null {
+  const topic = cleanText(value)
+  return topic && topic.length >= TEAM_TOPIC_MIN && topic.length <= TEAM_TOPIC_MAX ? topic : null
+}
+
 /** Drops anything that fails the limits; returns null when nothing valid remains. */
 export function validateSignals(raw: unknown): AskSignals | null {
   if (!raw || typeof raw !== "object") return null
-  const { peerQuestion, partnerIntro } = raw as { peerQuestion?: unknown; partnerIntro?: unknown }
+  const { peerQuestion, partnerIntro, teamHelp } = raw as {
+    peerQuestion?: unknown
+    partnerIntro?: unknown
+    teamHelp?: unknown
+  }
   const signals: AskSignals = {}
   const peer = validPeerQuestion(peerQuestion)
   if (peer) signals.peerQuestion = peer
   const area =
     partnerIntro && typeof partnerIntro === "object" ? (partnerIntro as { serviceArea?: unknown }).serviceArea : null
   if (isPartnerServiceArea(area)) signals.partnerIntro = { serviceArea: area }
-  return signals.peerQuestion || signals.partnerIntro ? signals : null
+  const topic = validTeamTopic(teamHelp && typeof teamHelp === "object" ? (teamHelp as { topic?: unknown }).topic : null)
+  if (topic) signals.teamHelp = { topic }
+  return signals.peerQuestion || signals.partnerIntro || signals.teamHelp ? signals : null
 }

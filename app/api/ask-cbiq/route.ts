@@ -24,8 +24,11 @@ import {
   PEER_QUESTION_MIN,
   PROVIDER_PHRASES,
   SIGNALS_SEPARATOR,
+  TEAM_TOPIC_MAX,
+  TEAM_TOPIC_MIN,
   isPartnerServiceArea,
   providerListSentence,
+  validTeamTopic,
   validateSignals,
   type AskSignals,
   type PartnerServiceArea,
@@ -119,6 +122,10 @@ Whenever the user asks about choosing, finding, comparing, rating, switching or 
 )
   .map(([area, phrase]) => `${area} = ${phrase}`)
   .join("; ")}.
+Use offer_team_help when the member wants help DOING something rather than KNOWING something. Examples: building, writing or reviewing a policy; designing or restructuring a program or team; building a business case; deciding what to fix first after seeing their score or results; preparing something for their board or leadership; asking for a template, checklist or framework; asking for advice on their own specific situation. Pass a short plain topic, ${TEAM_TOPIC_MIN} to ${TEAM_TOPIC_MAX} characters, for example “Short-term assignment policy” or “Business case for mobility technology”.
+If the benchmark holds data relevant to that question, give that data first, then call offer_team_help. Never attempt to write a full policy or give consulting advice in the chat. Give any relevant benchmark figures, then offer the team through offer_team_help.
+Do NOT use offer_team_help for legal, tax or immigration rules or for which provider to choose (use offer_partner_intro), or for what other organizations do where the benchmark has no data (use offer_peer_question).
+Never mention price, cost, or whether the team’s help is paid or included.
 Call these tools before you write your answer.`
 
 const OFFER_PEER_QUESTION_TOOL: Anthropic.Tool = {
@@ -159,7 +166,25 @@ const OFFER_PARTNER_INTRO_TOOL: Anthropic.Tool = {
   },
 }
 
-const SIGNAL_TOOLS = [OFFER_PEER_QUESTION_TOOL, OFFER_PARTNER_INTRO_TOOL]
+const OFFER_TEAM_HELP_TOOL: Anthropic.Tool = {
+  name: "offer_team_help",
+  description:
+    "Use when the member wants help doing something rather than knowing something, such as building or reviewing a policy, designing a program, building a business case, deciding what to fix first, preparing for leadership, or advice on their own situation. Records an offer for the member to talk to the CBIQ team. Not for legal, tax or immigration rules, choosing a provider, or peer practices the benchmark does not cover.",
+  input_schema: {
+    type: "object",
+    properties: {
+      topic: {
+        type: "string",
+        minLength: TEAM_TOPIC_MIN,
+        maxLength: TEAM_TOPIC_MAX,
+        description: `A short plain description of what the member wants help with, ${TEAM_TOPIC_MIN} to ${TEAM_TOPIC_MAX} characters, for example "Short-term assignment policy".`,
+      },
+    },
+    required: ["topic"],
+  },
+}
+
+const SIGNAL_TOOLS = [OFFER_PEER_QUESTION_TOOL, OFFER_PARTNER_INTRO_TOOL, OFFER_TEAM_HELP_TOOL]
 const SIGNAL_TOOL_NAMES = new Set(SIGNAL_TOOLS.map((t) => t.name))
 
 const CUSTOM_ANALYSIS_SENTENCE =
@@ -731,7 +756,8 @@ function syncProviderSentence(text: string, area: PartnerServiceArea | undefined
 
 const CLASSIFY_PROVIDER_TOOL: Anthropic.Tool = {
   name: "classify_provider_question",
-  description: "Record whether the question asks for help with a Global Mobility provider, and for which service area.",
+  description:
+    "Record whether the question asks for help with a Global Mobility provider (and for which service area), or for the team's help doing something.",
   input_schema: {
     type: "object",
     properties: {
@@ -740,29 +766,38 @@ const CLASSIFY_PROVIDER_TOOL: Anthropic.Tool = {
         enum: [...PARTNER_SERVICE_AREAS, "none"],
         description: "The single closest service area, or none when it is not a provider question.",
       },
+      teamHelpTopic: {
+        type: "string",
+        maxLength: TEAM_TOPIC_MAX,
+        description: `Only for a team help question: a short plain description of what the member wants help with, ${TEAM_TOPIC_MIN} to ${TEAM_TOPIC_MAX} characters. Otherwise none.`,
+      },
     },
-    required: ["serviceArea"],
+    required: ["serviceArea", "teamHelpTopic"],
   },
 }
 
-// Safety net for corporate replies where the model skipped offer_partner_intro on a provider question.
+// Safety net for corporate replies where the model skipped offer_partner_intro on a provider question
+// or offer_team_help on a team help question.
 async function classifyProviderQuestion(
   anthropic: Anthropic,
   question: string,
-): Promise<{ area: PartnerServiceArea | null; tokensIn: number; tokensOut: number }> {
+): Promise<{ area: PartnerServiceArea | null; teamTopic: string | null; tokensIn: number; tokensOut: number }> {
   const res = await anthropic.messages.create({
     model: MODEL,
-    max_tokens: 100,
+    max_tokens: 150,
     system:
-      "Classify a Global Mobility leader's question. It is a provider question only when it asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor, supplier, firm or company for a Global Mobility service. Questions about benchmark figures, such as how many companies outsource a service, are not provider questions. Return the single closest service area, or none.",
+      "Classify a Global Mobility leader's question. It is a provider question only when it asks about choosing, finding, comparing, rating, switching or recommending a provider, vendor, supplier, firm or company for a Global Mobility service. Questions about benchmark figures, such as how many companies outsource a service, are not provider questions. Return the single closest service area, or none. It is a team help question only when the member wants help DOING something rather than KNOWING something: building, writing or reviewing a policy; designing or restructuring a program or team; building a business case; deciding what to fix first after seeing their score or results; preparing something for their board or leadership; asking for a template, checklist or framework; or advice on their own specific situation. Legal, tax or immigration rules, choosing a provider, and what other organizations do are not team help questions. For a team help question return a short topic, otherwise return none as the topic. A question is never both.",
     tools: [CLASSIFY_PROVIDER_TOOL],
     tool_choice: { type: "tool", name: CLASSIFY_PROVIDER_TOOL.name },
     messages: [{ role: "user", content: question }],
   })
   const use = res.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use")
-  const area = (use?.input as { serviceArea?: unknown } | undefined)?.serviceArea
+  const input = use?.input as { serviceArea?: unknown; teamHelpTopic?: unknown } | undefined
+  const area = isPartnerServiceArea(input?.serviceArea) ? input.serviceArea : null
+  const topic = validTeamTopic(input?.teamHelpTopic)
   return {
-    area: isPartnerServiceArea(area) ? area : null,
+    area,
+    teamTopic: !area && topic && topic.toLowerCase() !== "none" ? topic : null,
     tokensIn: res.usage.input_tokens,
     tokensOut: res.usage.output_tokens,
   }
@@ -1017,7 +1052,11 @@ export async function POST(request: Request) {
             if (signalsAllowed && SIGNAL_TOOL_NAMES.has(use.name)) {
               toolsCalled.push({ tool: use.name, args })
               const valid = validateSignals(
-                use.name === OFFER_PEER_QUESTION_TOOL.name ? { peerQuestion: args } : { partnerIntro: args },
+                use.name === OFFER_PEER_QUESTION_TOOL.name
+                  ? { peerQuestion: args }
+                  : use.name === OFFER_TEAM_HELP_TOOL.name
+                    ? { teamHelp: args }
+                    : { partnerIntro: args },
               )
               if (valid) Object.assign(signals, valid)
               results.push({
@@ -1113,7 +1152,7 @@ export async function POST(request: Request) {
         if (!failed) answer = stripActionOffers(stripCustomAnalysis(answer))
 
         // Provider safety net runs first; when it attaches a list offer, the peer safety net is skipped.
-        if (!failed && signalsAllowed && !signals.partnerIntro && answer) {
+        if (!failed && signalsAllowed && !signals.partnerIntro && !signals.teamHelp && answer) {
           try {
             const net = await classifyProviderQuestion(anthropic, question)
             tokensIn += net.tokensIn
@@ -1121,6 +1160,9 @@ export async function POST(request: Request) {
             if (net.area) {
               signals.partnerIntro = { serviceArea: net.area }
               toolsCalled.push({ tool: "offer_partner_intro:safety_net", args: { serviceArea: net.area } })
+            } else if (net.teamTopic) {
+              signals.teamHelp = { topic: net.teamTopic }
+              toolsCalled.push({ tool: "offer_team_help:safety_net", args: { topic: net.teamTopic } })
             }
           } catch (err) {
             console.error("[ask-cbiq] provider safety net failed:", err)
@@ -1132,6 +1174,7 @@ export async function POST(request: Request) {
           !failed &&
           signalsAllowed &&
           !signals.partnerIntro &&
+          !signals.teamHelp &&
           !signals.peerQuestion &&
           answer &&
           NOT_COLLECTED_PATTERN.test(answer) &&
