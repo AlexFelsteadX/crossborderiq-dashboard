@@ -5,6 +5,8 @@ import type { KeyedMutator } from "swr"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { ArrowRight, Loader2 } from "lucide-react"
 import { PremiumBar } from "@/components/dashboard/premium-ui"
+import { TEAM_MESSAGES, TeamHelpForm, postTeamHelp, type TeamHelpFields } from "@/components/dashboard/team-help-form"
+import { TEAM_HELP_BUTTON_LABEL, TEAM_HELP_LINE } from "@/lib/ask-cbiq-signals"
 import { MMI_BANDS, mmiBand } from "@/lib/scoring"
 import { cn } from "@/lib/utils"
 import { normalizeResults, type PulseBoard, type PulseLive } from "./community-panel"
@@ -343,6 +345,77 @@ function AskPeersStrip({ onCompose }: { onCompose: () => void }) {
   )
 }
 
+const EMPTY_TEAM_FORM: TeamHelpFields = { topic: "", note: "", sending: false, error: null }
+
+function TalkToTeamCard() {
+  const [form, setForm] = useState<TeamHelpFields | null>(null)
+  const [outcome, setOutcome] = useState<string | null>(null)
+
+  const submit = async () => {
+    if (!form || form.sending) return
+    const topic = form.topic.trim()
+    if (!topic) {
+      setForm({ ...form, error: TEAM_MESSAGES.topic })
+      return
+    }
+    setForm({ ...form, sending: true, error: null })
+    const result = await postTeamHelp({ topic, note: form.note.trim(), question: "" })
+    if ("topicError" in result) {
+      setForm({ ...form, sending: false, error: result.topicError })
+      return
+    }
+    setOutcome(result.outcome)
+    setForm(null)
+  }
+
+  return (
+    <section
+      aria-labelledby="overview-team-title"
+      className={cn("flex flex-col gap-3 rounded-xl border px-6 py-4", HAIRLINE)}
+    >
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+        <div className="min-w-0">
+          <h2 id="overview-team-title" className={cn(TEXT_SM, BODY, "font-semibold")}>
+            {TEAM_HELP_BUTTON_LABEL}
+          </h2>
+          <p id="overview-team-line" className={cn(TEXT_SM, MUTED, "text-pretty")}>
+            {TEAM_HELP_LINE}
+          </p>
+        </div>
+        {!form && !outcome && (
+          <button
+            type="button"
+            onClick={() => setForm(EMPTY_TEAM_FORM)}
+            aria-describedby="overview-team-line"
+            className={cn(
+              TEXT_SM,
+              "h-10 w-full shrink-0 rounded-md border border-brand-teal px-4 font-semibold text-brand-teal transition-colors hover:bg-brand-teal/10 sm:w-auto",
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy",
+            )}
+          >
+            {TEAM_HELP_BUTTON_LABEL}
+          </button>
+        )}
+      </div>
+      {outcome && (
+        <p role="status" className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-2.5 text-sm text-slate-200">
+          {outcome}
+        </p>
+      )}
+      {form && (
+        <TeamHelpForm
+          idPrefix="overview-team"
+          form={form}
+          topicPlaceholder="For example: short-term assignment policy"
+          onChange={setForm}
+          onSubmit={submit}
+          onCancel={() => setForm(null)}
+        />
+      )}
+    </section>
+  )
+}
+
 function LeadersAsking({ items, onSelectTab }: { items: PulseLive[]; onSelectTab: (tab: OverviewTarget) => void }) {
   if (items.length === 0) return null
   return (
@@ -592,13 +665,14 @@ export function OverviewPanel({
         <AskPeersStrip onCompose={onCompose} />
         <LeadersAsking items={others} onSelectTab={onSelectTab} />
       </div>
-      <div className="flex min-w-0 flex-col lg:flex-1">
+      <div className="flex min-w-0 flex-col gap-6 lg:flex-1">
         <ScoreCard
           summary={summary}
           loading={summaryLoading}
           surveyCompleted={surveyCompleted}
           onSelectTab={onSelectTab}
         />
+        <TalkToTeamCard />
       </div>
     </div>
   )
