@@ -3,7 +3,8 @@
 import useSWRImmutable from "swr/immutable"
 import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { CommunityButton, PulseCard, PulseMessage } from "../pulse-card"
+import { PulseCard, PulseMessage } from "../pulse-card"
+import { AskTheMarket } from "./ask-the-market"
 import { messageForError } from "./messages"
 
 interface AnswerResult {
@@ -37,7 +38,7 @@ async function recordAnswer([, body]: [string, Props]): Promise<AnswerResult> {
   }
 }
 
-export function PulseAnswerClient(props: Props) {
+export function PulseAnswerClient({ email, ...props }: Props & { email: string }) {
   const { data, error } = useSWRImmutable(["pulse-answer", props] as [string, Props], recordAnswer, {
     shouldRetryOnError: false,
   })
@@ -57,10 +58,10 @@ export function PulseAnswerClient(props: Props) {
 
   if (!data.ok) return <PulseMessage {...messageForError(data.error)} />
 
-  return <AnswerSummary result={data} />
+  return <AnswerSummary result={data} email={email} />
 }
 
-function AnswerSummary({ result }: { result: AnswerResult }) {
+function AnswerSummary({ result, email }: { result: AnswerResult; email: string }) {
   const count = result.answer_count ?? 0
   const results = result.results ?? null
   const options = result.options?.length ? result.options : Object.keys(results ?? {})
@@ -110,7 +111,7 @@ function AnswerSummary({ result }: { result: AnswerResult }) {
         </p>
       )}
 
-      <CommunityButton />
+      <AskTheMarket email={email} />
     </PulseCard>
   )
 }

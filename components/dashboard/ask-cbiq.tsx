@@ -7,6 +7,7 @@ import remarkGfm from "remark-gfm"
 import Link from "next/link"
 import { ArrowUp, FileSearch, Lock, MessageSquareText, RotateCcw, X } from "lucide-react"
 import { UNLOCK_HREF, UNLOCK_LINE } from "@/components/dashboard/locked-panel"
+import { ASK_INPUT_LABEL as INLINE_INPUT_LABEL, useRotatingExample } from "@/components/dashboard/use-rotating-example"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import {
   PARTNER_NOTE_MAX,
@@ -71,55 +72,6 @@ export interface InlineChatOptions {
   starters: readonly string[]
 }
 
-const INLINE_INPUT_LABEL = "Ask a question about Global Mobility programs"
-const ROTATE_MS = 3500
-const FADE_MS = 300
-
-function shuffled<T>(items: readonly T[]): T[] {
-  const out = items.slice()
-  for (let i = out.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[out[i], out[j]] = [out[j], out[i]]
-  }
-  return out
-}
-
-function useRotatingExample(source: readonly string[] | undefined, active: boolean) {
-  // Shuffled after mount so the server and client render the same markup.
-  const [examples, setExamples] = useState<string[] | null>(null)
-  const [index, setIndex] = useState(0)
-  const [visible, setVisible] = useState(true)
-  const sourceKey = source?.join("\n") ?? ""
-
-  useEffect(() => {
-    setExamples(sourceKey ? shuffled(sourceKey.split("\n")) : null)
-    setIndex(0)
-  }, [sourceKey])
-
-  useEffect(() => {
-    if (!active || !examples) return
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setIndex(0)
-      setVisible(true)
-      return
-    }
-    let fadeTimer: ReturnType<typeof setTimeout> | undefined
-    const interval = setInterval(() => {
-      setVisible(false)
-      fadeTimer = setTimeout(() => {
-        setIndex((i) => (i + 1) % examples.length)
-        setVisible(true)
-      }, FADE_MS)
-    }, ROTATE_MS)
-    return () => {
-      clearInterval(interval)
-      if (fadeTimer) clearTimeout(fadeTimer)
-      setVisible(true)
-    }
-  }, [active, examples])
-
-  return { text: examples?.[index] ?? null, visible }
-}
 
 const PEER_BLOCKED_LINE = "You already have a live question in the Community. You can ask another when it closes."
 const PARTNER_DISCLAIMER = "The list covers providers who are CBIQ members. It is a list, not a recommendation."
@@ -725,16 +677,17 @@ export function AskCbiq({
   )
 
   // Latest values for the external-request effect, so it runs once per request id.
-  const latestRef = useRef({ send, messages, locked, streaming, remaining })
+  const latestRef = useRef({ send, messages, locked, streaming, remaining, inlineHost })
   useEffect(() => {
-    latestRef.current = { send, messages, locked, streaming, remaining }
+    latestRef.current = { send, messages, locked, streaming, remaining, inlineHost }
   })
   const askRequestId = askRequest?.id
   const askRequestQuestion = askRequest?.question
   useEffect(() => {
     if (askRequestId == null || !askRequestQuestion) return
-    setOpen(true)
     const latest = latestRef.current
+    // With an inline chat on the page the answer appears there, so the drawer stays closed.
+    if (!latest.inlineHost) setOpen(true)
     if (latest.locked) return
     const question = askRequestQuestion.trim().slice(0, 1000)
     // Out of daily allowance or mid-answer: leave the question typed in, never bypass the limit.
