@@ -31,6 +31,12 @@ const NETWORK_ERROR_MESSAGE = "Couldn’t reach Ask CBIQ. Check your connection 
 
 const LOCKED_INPUT_LINE = "Ask the benchmark anything. Included with 30-day access."
 
+const SURVEY_HREF = "/survey"
+const USED_UP_HEADING = "You have used your questions for this week"
+const USED_UP_LINE = "Complete the 2027 survey for 30 days of full access to the benchmark."
+
+type ChatPeriod = "day" | "week"
+
 export const VENDOR_STARTER_QUESTIONS = [
   "Which organizations in Europe are considering an RFP?",
   "What are the biggest pressures on programs that outsource relocation?",
@@ -49,6 +55,8 @@ interface AskCbiqProps {
   forbiddenMessage?: string | null
   /** Free-tier preview: drawer opens, but chips are disabled and no request is ever sent. */
   locked?: boolean
+  /** Corporate member without Premium: weekly question allowance instead of a daily one. */
+  limited?: boolean
   /** Corporate only: footer link and inline chips for requesting a custom analysis. */
   customAnalysis?: boolean
   /** Opens the drawer on mount with this question typed in (not sent). */
@@ -445,13 +453,19 @@ function ReplyActions({
 export function AskCbiq({
   starterQuestions = VENDOR_STARTER_QUESTIONS,
   forbiddenMessage = MEMBERS_ONLY_MESSAGE,
-  locked = false,
+  locked: lockedProp = false,
+  limited = false,
   customAnalysis = false,
   initialQuestion,
   askRequest,
   peerHandoff = null,
   inline = null,
 }: AskCbiqProps = {}) {
+  // A 403 means the account has no Ask CBIQ access at all; a 429 only means the allowance is used up.
+  const [noAccess, setNoAccess] = useState(false)
+  const locked = lockedProp || noAccess
+  const [period, setPeriod] = useState<ChatPeriod | null>(null)
+  const weekly = period ? period === "week" : limited
   const inlineHost = inline?.host ?? null
   const [inlineFocused, setInlineFocused] = useState(false)
   const inlineInputRef = useRef<HTMLTextAreaElement>(null)
@@ -633,11 +647,24 @@ export function AskCbiq({
         if (remainingHeader !== null && Number.isFinite(Number(remainingHeader))) {
           setRemaining(Number(remainingHeader))
         }
+        const periodHeader = res.headers.get("X-Chat-Period")
+        const responsePeriod: ChatPeriod | null =
+          periodHeader === "week" || periodHeader === "day" ? periodHeader : null
+        if (responsePeriod) setPeriod(responsePeriod)
+
+        // Out of weekly questions: the question goes back into the input and the panel replaces it.
+        if (res.status === 429 && (responsePeriod ? responsePeriod === "week" : limited)) {
+          setRemaining(0)
+          setMessages(priorMessages)
+          setInput(question)
+          return
+        }
 
         if (!res.ok) {
           let message = "Something went wrong. Please try again."
           const body = (await res.json().catch(() => null)) as { error?: string } | null
           if (body?.error) message = body.error
+          if (res.status === 403) setNoAccess(true)
           if ((res.status === 401 || res.status === 403) && forbiddenMessage) message = forbiddenMessage
           updateMessage(assistantMsg.id, { content: message, status: "error", retryable: res.status >= 500 })
           return
@@ -673,7 +700,7 @@ export function AskCbiq({
         setStreaming(false)
       }
     },
-    [locked, streaming, forbiddenMessage, updateMessage],
+    [locked, limited, streaming, forbiddenMessage, updateMessage],
   )
 
   // Latest values for the external-request effect, so it runs once per request id.
@@ -714,9 +741,10 @@ export function AskCbiq({
 
   const canSend = !locked && input.trim().length > 0 && !streaming && remaining !== 0
   const hasMessages = messages.length > 0
+  const usedUp = !locked && weekly && remaining === 0
   const inlineExample = useRotatingExample(
     inline?.examples,
-    Boolean(inlineHost) && !inlineFocused && input === "" && !streaming && !locked,
+    Boolean(inlineHost) && !inlineFocused && input === "" && !streaming && !locked && !usedUp,
   )
 
   const renderMessages = (idPrefix: string) => (
@@ -821,6 +849,37 @@ export function AskCbiq({
     </div>
   )
 
+  const renderUsedUp = (className: string) => (
+    <div className={className}>
+      <div
+        role="status"
+        className="flex flex-col items-start gap-3 rounded-xl border border-primary/30 bg-brand-navy-3/60 px-4 py-4"
+      >
+        <div className="flex flex-col gap-1">
+          <h3 className="text-sm font-semibold text-slate-100 text-balance">{USED_UP_HEADING}</h3>
+          <p className="text-sm leading-relaxed text-slate-400 text-pretty">{USED_UP_LINE}</p>
+        </div>
+        <Link
+          href={SURVEY_HREF}
+          className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-brand-navy transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+        >
+          Take the survey
+        </Link>
+      </div>
+    </div>
+  )
+
+  const renderAllowanceIntro = () =>
+    weekly && !hasMessages && remaining === null ? (
+      <p className="mt-2 text-xs leading-relaxed text-slate-400 text-pretty">
+        You have 3 questions this week.{" "}
+        <Link href={SURVEY_HREF} className="text-primary underline underline-offset-2 hover:text-primary/90">
+          Complete the 2027 survey
+        </Link>{" "}
+        for 30 days of full access.
+      </p>
+    ) : null
+
   const renderCustomRequest = (idPrefix: string, className: string) =>
     showCustomAnalysis && requestDraft ? (
       <div className={className}>
@@ -905,7 +964,7 @@ export function AskCbiq({
         )}
         {remaining !== null && (
           <span className="shrink-0">
-            {remaining} {remaining === 1 ? "question" : "questions"} left today
+            {remaining} {remaining === 1 ? "question" : "questions"} left {weekly ? "this week" : "today"}
           </span>
         )}
       </div>
@@ -925,6 +984,8 @@ export function AskCbiq({
       {renderCustomRequest("ask-cbiq-inline", "")}
       {locked ? (
         renderLocked("")
+      ) : usedUp ? (
+        renderUsedUp("")
       ) : (
         <form
           onSubmit={(e) => {
@@ -973,9 +1034,10 @@ export function AskCbiq({
             </button>
           </div>
           {renderFooter()}
+          {renderAllowanceIntro()}
         </form>
       )}
-      {!hasMessages && !locked && inline.starters.length > 0 && (
+      {!hasMessages && !locked && !usedUp && inline.starters.length > 0 && (
         <div className="flex flex-col gap-2">
           <p className="text-xs font-medium uppercase tracking-wider text-slate-500">Try asking</p>
           <div className="flex flex-wrap gap-2">
@@ -1050,6 +1112,8 @@ export function AskCbiq({
 
           {locked ? (
             renderLocked("border-t border-slate-700/60 p-4")
+          ) : usedUp ? (
+            renderUsedUp("border-t border-slate-700/60 p-4")
           ) : (
             <>
               {renderCustomRequest("ask-cbiq", "border-t border-slate-700/60 px-4 pt-4")}
@@ -1085,6 +1149,7 @@ export function AskCbiq({
                   </button>
                 </div>
                 {renderFooter()}
+                {renderAllowanceIntro()}
               </form>
             </>
           )}
