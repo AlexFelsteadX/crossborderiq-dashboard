@@ -130,7 +130,35 @@ function WeeklyQuestion({
         <>
           <h3 className={cn("text-base font-semibold leading-snug", BODY, "mt-1 text-pretty")}>{live.question}</h3>
           <div className="mt-3">
-            {!live.my_answer ? (
+            {live.results ? (
+              <>
+                {live.my_answer && (
+                  <p className={cn(TEXT_SM, MUTED)}>
+                    You answered: <span className="text-brand-teal">{live.my_answer}</span>
+                  </p>
+                )}
+                <ul className={cn("flex flex-col gap-2", live.my_answer && "mt-2")}>
+                  {normalizeResults(live).map(({ option, pct }) => {
+                    const mine = !!live.my_answer && option === live.my_answer
+                    return (
+                      <li key={option}>
+                        <div className={cn(TEXT_SM, "flex items-baseline justify-between gap-4")}>
+                          <span className={mine ? BODY : MUTED}>{option}</span>
+                          <span className={cn("tabular-nums", mine ? "text-brand-teal" : MUTED)}>{pct}%</span>
+                        </div>
+                        <PremiumBar pct={pct} highlight={mine} />
+                      </li>
+                    )
+                  })}
+                </ul>
+                <p className={cn(TEXT_SM, MUTED, "mt-2 tabular-nums")}>Base: {live.answer_count} leaders</p>
+                {!live.my_answer && (
+                  <p className={cn("text-xs", MUTED, "mt-1")}>
+                    Team preview. Answers from team accounts are not counted.
+                  </p>
+                )}
+              </>
+            ) : !live.my_answer ? (
               <>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {live.options.map((option) => (
@@ -165,27 +193,7 @@ function WeeklyQuestion({
                 <p className={cn(TEXT_SM, MUTED)}>
                   You answered: <span className="text-brand-teal">{live.my_answer}</span>
                 </p>
-                {live.results ? (
-                  <>
-                    <ul className="mt-2 flex flex-col gap-2">
-                      {normalizeResults(live).map(({ option, pct }) => {
-                        const mine = option === live.my_answer
-                        return (
-                          <li key={option}>
-                            <div className={cn(TEXT_SM, "flex items-baseline justify-between gap-4")}>
-                              <span className={mine ? BODY : MUTED}>{option}</span>
-                              <span className={cn("tabular-nums", mine ? "text-brand-teal" : MUTED)}>{pct}%</span>
-                            </div>
-                            <PremiumBar pct={pct} highlight={mine} />
-                          </li>
-                        )
-                      })}
-                    </ul>
-                    <p className={cn(TEXT_SM, MUTED, "mt-2 tabular-nums")}>Base: {live.answer_count} leaders</p>
-                  </>
-                ) : (
-                  <AnswerProgress count={live.answer_count} />
-                )}
+                <AnswerProgress count={live.answer_count} />
               </>
             )}
           </div>
