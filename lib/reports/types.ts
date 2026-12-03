@@ -55,9 +55,9 @@ export type ReportLandingConfig = {
     note: string
   }
   heroPair: {
-    title: string
+    title?: string
     pairs: PairedFigure[]
-    line: string
+    line?: string
   }
   index: {
     lead: string

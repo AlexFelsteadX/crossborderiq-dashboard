@@ -119,6 +119,16 @@ type EventBriefing = {
 }
 const EVENT_BRIEFINGS: EventBriefing[] = [
   {
+    title: "GME Leaders Exchange Warsaw: The Room and the Market",
+    description:
+      "How the 21 Global Mobility leaders in the Warsaw room compare with the wider market in 2026.",
+    cover: "/reports/covers/warsaw-2026-room-and-market-cover.png",
+    file: "/reports/warsaw-2026-room-and-market.pdf",
+    href: "/reports/warsaw-2026",
+    date: "December 2026",
+    tag: "Event briefing",
+  },
+  {
     title: "GME Leaders Exchange Madrid: The Room and the Market",
     description:
       "How the 17 Global Mobility leaders in the Madrid room compare with the wider market in 2026.",

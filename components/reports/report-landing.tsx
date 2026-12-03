@@ -30,15 +30,19 @@ type Props = {
   report: ReportLandingConfig
   viewer: ReportViewer
   teaser: ReportTeaser
+  /** Optional block rendered directly under the paired figures, for both viewers. */
+  afterPairs?: React.ReactNode
 }
 
 const SIGN_IN_LABEL = "Sign in to view the full report"
 
-export function ReportLanding({ report, viewer, teaser }: Props) {
+export function ReportLanding({ report, viewer, teaser, afterPairs }: Props) {
   if (!viewer.signedIn) {
-    return <PublicReportLanding report={report} signInHref={viewer.signInHref} teaser={teaser} />
+    return (
+      <PublicReportLanding report={report} signInHref={viewer.signInHref} teaser={teaser} afterPairs={afterPairs} />
+    )
   }
-  return <FullReportLanding report={report} dashboardHref={viewer.dashboardHref} />
+  return <FullReportLanding report={report} dashboardHref={viewer.dashboardHref} afterPairs={afterPairs} />
 }
 
 function ReportShell({ children }: { children: React.ReactNode }) {
@@ -112,9 +116,15 @@ function SummarySection({ report }: { report: ReportLandingConfig }) {
 function PairSection({ report }: { report: ReportLandingConfig }) {
   return (
     <section aria-labelledby="pair-heading" className="mt-16 flex flex-col gap-6">
-      <h2 id="pair-heading" className="text-2xl font-semibold text-balance md:text-3xl">
-        {report.heroPair.title}
-      </h2>
+      {report.heroPair.title ? (
+        <h2 id="pair-heading" className="text-2xl font-semibold text-balance md:text-3xl">
+          {report.heroPair.title}
+        </h2>
+      ) : (
+        <h2 id="pair-heading" className="sr-only">
+          The room and the market
+        </h2>
+      )}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {report.heroPair.pairs.map((pair) => (
           <div key={pair.label} className={`${CARD} flex flex-col gap-6 p-6 md:p-8`}>
@@ -138,7 +148,7 @@ function PairSection({ report }: { report: ReportLandingConfig }) {
           </div>
         ))}
       </div>
-      <p className="max-w-3xl text-slate-300 text-pretty">{report.heroPair.line}</p>
+      {report.heroPair.line && <p className="max-w-3xl text-slate-300 text-pretty">{report.heroPair.line}</p>}
     </section>
   )
 }
@@ -156,10 +166,12 @@ function PublicReportLanding({
   report,
   signInHref,
   teaser,
+  afterPairs,
 }: {
   report: ReportLandingConfig
   signInHref: string
   teaser: ReportTeaser
+  afterPairs?: React.ReactNode
 }) {
   const signInButton = (className = "") => (
     <Button asChild className={`${PRIMARY_BUTTON} ${className}`}>
@@ -181,6 +193,7 @@ function PublicReportLanding({
 
       <SummarySection report={report} />
       <PairSection report={report} />
+      {afterPairs}
 
       <section
         aria-labelledby="gated-heading"
@@ -200,7 +213,15 @@ function PublicReportLanding({
   )
 }
 
-function FullReportLanding({ report, dashboardHref }: { report: ReportLandingConfig; dashboardHref: string }) {
+function FullReportLanding({
+  report,
+  dashboardHref,
+  afterPairs,
+}: {
+  report: ReportLandingConfig
+  dashboardHref: string
+  afterPairs?: React.ReactNode
+}) {
   const { hero, pdf } = report
 
   const viewButton = (
@@ -249,6 +270,7 @@ function FullReportLanding({ report, dashboardHref }: { report: ReportLandingCon
 
         {/* C. Paired figures */}
         <PairSection report={report} />
+        {afterPairs}
 
         {/* D. Index */}
         <section aria-labelledby="index-heading" className="mt-16 flex flex-col gap-6">
