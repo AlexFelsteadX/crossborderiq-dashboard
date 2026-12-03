@@ -42,6 +42,7 @@ import { GapAnalysisPanel } from "./gap-analysis-panel"
 import { YourScorePanel, type ExploreTarget, type MySummary } from "./your-score-panel"
 import { CommunityPanel, type ComposeRequest, type PulseBoard } from "./community-panel"
 import type { PeerQuestionDraft } from "@/lib/ask-cbiq-signals"
+import { hasPendingAsk, takePendingAsk } from "@/lib/pulse-handoff"
 import { OVERVIEW_ASK_EXAMPLES, OVERVIEW_STARTER_QUESTIONS, OverviewPanel } from "./overview-panel"
 
 type DashboardTab = "overview" | "score" | "trends" | "explore" | "community"
@@ -2095,6 +2096,23 @@ export function PremiumDashboardClient({
   const showOverview = showTabs && tabsReady && isCorporate && activeTab === "overview"
   const showTrends = !showTabs || activeTab === "trends"
   const showExplore = !showTabs || activeTab === "explore"
+
+  // A question typed on /pulse/answer arrives through sessionStorage and is asked once,
+  // into the Overview chat when it is available, otherwise into the Ask CBIQ drawer.
+  const pendingAskHandled = useRef(false)
+  useEffect(() => {
+    if (pendingAskHandled.current || !tabsReady || loadingMySummary) return
+    const overviewAvailable = isCorporate && showTabs
+    if (overviewAvailable && activeTab !== "overview") {
+      if (hasPendingAsk()) selectTab("overview")
+      else pendingAskHandled.current = true
+      return
+    }
+    if (overviewAvailable && !overviewChatHost) return
+    pendingAskHandled.current = true
+    const question = takePendingAsk()
+    if (question) setAskRequest((prev) => ({ id: (prev?.id ?? 0) + 1, question }))
+  }, [tabsReady, loadingMySummary, isCorporate, showTabs, activeTab, overviewChatHost, selectTab])
 
   const { data: pulseBoard, mutate: mutatePulseBoard } = useSWR<PulseBoard | null>(
     isCorporate ? "rpc:get_pulse_board" : null,

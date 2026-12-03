@@ -1,10 +1,14 @@
 "use client"
 
-import { useState, Suspense } from "react"
+import { useEffect, useState, Suspense } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { createClient } from "@/lib/supabase/client"
 import { parseCheckoutIntent } from "@/lib/checkout-intent"
+import { clearPulseSignIn, readPulseSignIn } from "@/lib/pulse-handoff"
+
+const PULSE_CODE_FAILED =
+  "We could not send your code just now. Check your email address and request a code."
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -40,6 +44,25 @@ function LoginForm() {
   if (next) callbackParams.set("next", next)
   const callbackQuery = callbackParams.toString()
   const callbackPath = callbackQuery ? `/auth/callback?${callbackQuery}` : "/auth/callback"
+
+  // Arriving from /pulse/answer: the email and send result come from sessionStorage, never the URL.
+  const fromPulse = searchParams.get("from") === "pulse"
+  const [handoffReady, setHandoffReady] = useState(!fromPulse)
+  const [pulseCodeSent, setPulseCodeSent] = useState(false)
+  useEffect(() => {
+    if (!fromPulse) return
+    const handoff = readPulseSignIn()
+    if (handoff) {
+      setEmail(handoff.email)
+      if (handoff.codeSent) {
+        setSent(true)
+        setPulseCodeSent(true)
+      } else {
+        setError(PULSE_CODE_FAILED)
+      }
+    }
+    setHandoffReady(true)
+  }, [fromPulse])
 
   // Shared sign-in email send. Sends both the magic link and the 6-digit code
   // (governed by the Supabase email template). Returns true on success.
@@ -105,6 +128,7 @@ function LoginForm() {
     // same post-authentication path the magic link uses. No duplicated logic.
     // Keep `verifying` true so the button stays in its loading state until the
     // full-page navigation takes over.
+    clearPulseSignIn()
     window.location.href = callbackPath
   }
 
@@ -176,16 +200,31 @@ function LoginForm() {
             )}
           </div>
 
-          {sent ? (
+          {!handoffReady ? (
+            <p className="text-center text-sm text-slate-400" role="status">
+              Loading...
+            </p>
+          ) : sent ? (
             <div className="space-y-6">
               <div className="p-4 rounded-lg bg-primary/10 border border-primary/20 flex items-start gap-3">
                 <CheckCircle className="h-5 w-5 text-primary shrink-0 mt-0.5" />
-                <div>
-                  <p className="text-sm font-medium text-slate-100">Check your email for your sign in code. It may take a minute to arrive, and remember to check your spam folder.</p>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Sent to {email.trim()}. Don&apos;t see it? Check your spam or junk folder.
-                  </p>
-                </div>
+                {pulseCodeSent ? (
+                  <div>
+                    <p className="text-sm font-medium text-slate-100">
+                      We have sent a code to {email.trim()}. Enter it below.
+                    </p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      It may take a minute to arrive. If you do not see it, check your spam or junk folder.
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="text-sm font-medium text-slate-100">Check your email for your sign in code. It may take a minute to arrive, and remember to check your spam folder.</p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Sent to {email.trim()}. Don&apos;t see it? Check your spam or junk folder.
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* One-time code sign-in — an alternative to clicking the magic link */}
@@ -253,6 +292,8 @@ function LoginForm() {
                 variant="outline"
                 onClick={() => {
                   setSent(false)
+                  setPulseCodeSent(false)
+                  clearPulseSignIn()
                   setError(null)
                   setCode("")
                   setVerifyError(null)

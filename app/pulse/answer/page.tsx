@@ -18,8 +18,8 @@ export default async function PulseAnswerPage({ searchParams }: { searchParams: 
   const t = first(params.t)
 
   // Verify only. The answer is recorded by a POST from the browser so link scanners never count a vote.
-  const valid = isUuid(q) && !!a && /^\d+$/.test(a) && !!verifyAnswerToken(q, e, t)
-  if (!valid) return <PulseMessage {...INVALID_LINK} />
+  const email = isUuid(q) && !!a && /^\d+$/.test(a) ? verifyAnswerToken(q, e, t) : null
+  if (!email) return <PulseMessage {...INVALID_LINK} />
 
-  return <PulseAnswerClient q={q} e={e!} a={a!} t={t!} />
+  return <PulseAnswerClient q={q!} e={e!} a={a!} t={t!} email={email} />
 }
