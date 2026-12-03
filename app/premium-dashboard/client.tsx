@@ -2163,7 +2163,7 @@ export function PremiumDashboardClient({
   const exploreTargets: ExploreTarget[] = [
     "trends",
     "explore",
-    ...(isFree ? [] : (["ask"] as const)),
+    "ask",
     ...(communityAvailable ? (["community"] as const) : []),
   ]
   const handleExplore = useCallback(
@@ -2530,7 +2530,7 @@ export function PremiumDashboardClient({
               <AskCbiq
                 starterQuestions={CORPORATE_STARTER_QUESTIONS}
                 forbiddenMessage={null}
-                locked={isFree}
+                limited={isFree}
                 customAnalysis
                 initialQuestion={searchParams.get("ask")?.slice(0, 500) || undefined}
                 askRequest={askRequest}

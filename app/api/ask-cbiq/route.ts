@@ -420,12 +420,28 @@ const VENDOR_TOOLS: Anthropic.Tool[] = TOOLS.map((t) =>
   t.name === "get_breakdown" ? { ...t, description: `${t.description}${VENDOR_BREAKDOWN_ROUTING}` } : t,
 )
 
+// Corporate members without Premium ("free" and "contributor") get a weekly allowance and market lookups only.
+const LIMITED_TOOL_NAMES = new Set(["get_breakdown", "get_question_catalog"])
+const LIMITED_TOOLS: Anthropic.Tool[] = CORPORATE_TOOLS.filter((t) => LIMITED_TOOL_NAMES.has(t.name))
+
+const LIMITED_ACCESS_RULE = `This member has limited access. This rule overrides any other instruction about the member’s own program, score, the score starter or the Your Score tab. You have no member facts for this member, so their company size, industry and region are unknown. If the member asks about their own score, program, components, gaps or standing, about trends or change over time, or about the Mobility Market Index, reply in one or two sentences that this is part of full access, and that completing the 2027 survey unlocks 30 days. Give no figures in that reply, and do not call any tool for it.`
+
+const LIMITED_ALLOWANCE_MESSAGE =
+  "You have used your questions for this week. Complete the 2027 survey for 30 days of full access."
+
 const TIER_CONFIG = {
   vendor: { system: SYSTEM_PROMPT, tools: VENDOR_TOOLS },
   premium: { system: CORPORATE_SYSTEM_PROMPT, tools: CORPORATE_TOOLS },
+  limited: { system: CORPORATE_SYSTEM_PROMPT, tools: LIMITED_TOOLS },
 } as const
 
 type ChatTier = keyof typeof TIER_CONFIG
+
+function chatTierFor(tier: unknown): ChatTier | null {
+  if (tier === "vendor" || tier === "premium") return tier
+  if (tier === "free" || tier === "contributor") return "limited"
+  return null
+}
 
 type SessionClient = Awaited<ReturnType<typeof createClient>>
 type ToolInput = Record<string, unknown>
@@ -557,7 +573,7 @@ let catalogCache: { at: number; questions: CatalogQuestion[] } | null = null
 
 async function loadCatalog(supabase: SessionClient): Promise<{ questions: CatalogQuestion[] } | { error: string }> {
   if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return { questions: catalogCache.questions }
-  const { data, error } = await supabase.rpc("get_premium_breakdown_core", {
+  const { data, error } = await supabase.rpc("get_ask_breakdown", {
     p_year: SURVEY_YEAR,
     ...segmentFilters({}),
   })
@@ -594,7 +610,7 @@ async function runTool(
     case "get_breakdown": {
       const ref = pickText(input.q_code)
       const want = ref ? normalizeRef(ref) : null
-      const { data, error } = await supabase.rpc("get_premium_breakdown_core", {
+      const { data, error } = await supabase.rpc("get_ask_breakdown", {
         p_year: SURVEY_YEAR,
         ...segmentFilters(input),
       })
@@ -973,11 +989,12 @@ export async function POST(request: Request) {
   if (!user) return json({ error: "Please sign in to use Ask CBIQ." }, 401)
 
   const { data: tierData } = await supabase.rpc("current_tier")
-  if (tierData !== "vendor" && tierData !== "premium") return json({ error: PREMIUM_REQUIRED_MESSAGE }, 403)
-  const tier: ChatTier = tierData
+  const tier = chatTierFor(tierData)
+  if (!tier) return json({ error: PREMIUM_REQUIRED_MESSAGE }, 403)
+  const period = tier === "limited" ? "week" : "day"
   const { system: baseSystem, tools: tierTools } = TIER_CONFIG[tier]
   // Corporate members only; vendor-tier users and vendor-domain emails never get the hand-off tools.
-  const signalsAllowed = tier === "premium" && !isVendorEmail(user.email ?? "")
+  const signalsAllowed = (tier === "premium" || tier === "limited") && !isVendorEmail(user.email ?? "")
   const dataTools: Anthropic.Tool[] = signalsAllowed ? [...tierTools, PEER_ANSWERS_TOOL] : [...tierTools]
   const tools: Anthropic.Tool[] = signalsAllowed ? [...dataTools, ...SIGNAL_TOOLS] : dataTools
   const allowedTools = new Set(dataTools.map((t) => t.name))
@@ -1005,6 +1022,7 @@ export async function POST(request: Request) {
     signalsAllowed ? SIGNAL_TOOL_RULES : null,
     signalsAllowed ? PEER_ANSWER_RULES : null,
     resultsPending ? RESULTS_PENDING_RULE : null,
+    tier === "limited" ? LIMITED_ACCESS_RULE : null,
     facts?.text ?? null,
   ]
     .filter(Boolean)
@@ -1015,9 +1033,14 @@ export async function POST(request: Request) {
   const remaining = Number(allowanceData ?? 0)
   if (!Number.isFinite(remaining) || remaining <= 0) {
     return json(
-      { error: "You have reached today's question limit. It resets at midnight UTC." },
+      {
+        error:
+          tier === "limited"
+            ? LIMITED_ALLOWANCE_MESSAGE
+            : "You have reached today's question limit. It resets at midnight UTC.",
+      },
       429,
-      { "X-Chat-Remaining": "0" },
+      { "X-Chat-Remaining": "0", "X-Chat-Period": period },
     )
   }
 
@@ -1154,7 +1177,8 @@ export async function POST(request: Request) {
 
       const cleanAnswer = (text: string) => {
         const cleaned = sanitizeAnswer(text)
-        return facts ? fixSegmentClaims(cleaned, facts.unknown) : cleaned
+        if (facts) return fixSegmentClaims(cleaned, facts.unknown)
+        return tier === "limited" ? fixSegmentClaims(cleaned, ["size", "industry", "region"]) : cleaned
       }
       const unverifiedIn = (text: string) =>
         findUnverifiedFigures(
@@ -1301,6 +1325,7 @@ export async function POST(request: Request) {
       "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-store",
       "X-Chat-Remaining": String(remaining),
+      "X-Chat-Period": period,
     },
   })
 }
