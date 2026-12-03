@@ -161,13 +161,13 @@ function StepsBand() {
   )
 }
 
-function ResultBars({ live, myAnswer }: { live: PulseLive; myAnswer: string }) {
+function ResultBars({ live, myAnswer }: { live: PulseLive; myAnswer: string | null }) {
   const rows = normalizeResults(live)
 
   return (
     <ul className="flex flex-col gap-3">
       {rows.map(({ option, pct }) => {
-        const mine = option === myAnswer
+        const mine = !!myAnswer && option === myAnswer
         return (
           <li key={option}>
             <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
@@ -225,7 +225,16 @@ function LivePulseCard({
       </h3>
 
       <div className="mt-4">
-        {!answered ? (
+        {live.results ? (
+          <>
+            <ResultBars live={live} myAnswer={answered} />
+            {answered ? (
+              <p className="mt-4 text-sm text-slate-300">Your answer is in the pool. It stays anonymous, like everything here.</p>
+            ) : (
+              <p className="mt-4 text-xs text-slate-400">Team preview. Answers from team accounts are not counted.</p>
+            )}
+          </>
+        ) : !answered ? (
           <div className="flex flex-col gap-2">
             {live.options.map((option) => (
               <button
@@ -248,11 +257,6 @@ function LivePulseCard({
               </p>
             )}
           </div>
-        ) : live.results ? (
-          <>
-            <ResultBars live={live} myAnswer={answered} />
-            <p className="mt-4 text-sm text-slate-300">Your answer is in the pool. It stays anonymous, like everything here.</p>
-          </>
         ) : (
           <p className="text-sm text-slate-300">
             Results appear once 10 leaders have answered. {live.answer_count} so far.
