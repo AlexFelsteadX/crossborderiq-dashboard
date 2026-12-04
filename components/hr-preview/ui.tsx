@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { FLOOR, type Bar, type Stat, type StageName, type Tally } from "@/lib/hr-vendor-data"
+import { FLOOR, type Bar, type StageName } from "@/lib/hr-vendor-data"
 
 export const CARD_CLASS =
   "min-w-0 rounded-2xl border border-primary/20 bg-gradient-to-b from-brand-navy-2 to-brand-navy-3 p-5 shadow-[0_0_30px_-10px_rgb(var(--brand-teal-rgb)_/_0.15)]"
@@ -108,41 +108,6 @@ export function BarList({ bars, label }: { bars: Bar[]; label: string }) {
         </li>
       ))}
     </ul>
-  )
-}
-
-export function TallyPanel({ title, tally, className }: { title: string; tally: Tally; className?: string }) {
-  return (
-    <Panel
-      title={title}
-      className={className}
-      footer={tally.meetsFloor ? <PanelFooter base={tally.base} multi={tally.multi} /> : null}
-    >
-      {tally.meetsFloor ? <BarList bars={tally.bars} label={title} /> : <FloorState base={tally.base} />}
-    </Panel>
-  )
-}
-
-export function StatFigure({ stat, value, sub }: { stat: Stat; value?: string; sub?: string }) {
-  return (
-    <div className={`${CARD_CLASS} flex flex-col gap-3 p-4 sm:p-5`}>
-      <p className="text-sm leading-snug text-slate-300 text-pretty">{stat.label}</p>
-      {stat.meetsFloor ? (
-        <div className="mt-auto flex flex-col gap-1">
-          <p className="text-3xl font-semibold tracking-tight text-slate-50 tabular-nums">
-            {value ?? `${stat.pct}%`}
-          </p>
-          <div className="flex flex-wrap items-center gap-x-2">
-            {sub && <span className="text-xs text-slate-300 tabular-nums">{sub}</span>}
-            <BaseText base={stat.base} />
-          </div>
-        </div>
-      ) : (
-        <div className="mt-auto">
-          <FloorState base={stat.base} compact />
-        </div>
-      )}
-    </div>
   )
 }
 

@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
-import { DEFAULT_AREA_SLUG, DEFAULT_QUESTION_KEY, isAreaSlug, isQuestionKey } from "@/lib/hr-vendor-data"
+import { DEFAULT_QUESTION_KEY, isQuestionKey, sanitizeFilters } from "@/lib/hr-vendor-data"
 import { HrPreviewClient, type HrTab } from "./client"
 
 export const metadata: Metadata = {
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 }
 
 const STAFF_DOMAIN = "@gemevents.co"
-const TABS: HrTab[] = ["market", "pipeline", "explore"]
+const TABS: HrTab[] = ["pipeline", "explore"]
 
 function first(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value
@@ -29,15 +29,21 @@ export default async function HrPreviewPage({
   if (!user?.email?.toLowerCase().endsWith(STAFF_DOMAIN)) notFound()
 
   const params = await searchParams
-  const category = first(params.category)
   const tab = first(params.tab) as HrTab | undefined
   const q = first(params.q)
+  const filters = sanitizeFilters({
+    services: first(params.services),
+    priority: first(params.priority),
+    region: first(params.hq),
+    size: first(params.size),
+    aiStage: first(params.ai),
+  })
 
   return (
     <HrPreviewClient
-      initialCategory={isAreaSlug(category) ? category! : DEFAULT_AREA_SLUG}
-      initialTab={tab && TABS.includes(tab) ? tab : "market"}
+      initialTab={tab && TABS.includes(tab) ? tab : "pipeline"}
       initialQuestion={isQuestionKey(q) ? q! : DEFAULT_QUESTION_KEY}
+      initialFilters={filters}
     />
   )
 }

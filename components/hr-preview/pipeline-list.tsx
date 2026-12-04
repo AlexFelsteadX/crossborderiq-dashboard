@@ -3,15 +3,26 @@
 import { useId, useState } from "react"
 import { ChevronDown } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import type { PipelineRow } from "@/lib/hr-vendor-data"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import type { DetailGroup, PipelineRow } from "@/lib/hr-vendor-data"
 import { CARD_CLASS, Chip, FOCUS_RING, StagePill } from "./ui"
 
-function DetailGroup({ title, items }: { title: string; items: string[] }) {
+function DetailBlock({ group }: { group: DetailGroup }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1.5">
-      <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-400">{title}</h4>
-      <ul className="flex flex-col gap-1">
-        {items.map((item) => (
+    <div className="flex min-w-0 flex-col gap-2">
+      <h4 className="text-xs font-semibold uppercase tracking-wide text-[var(--brand-teal)]">{group.title}</h4>
+      {group.heading && <p className="text-sm font-medium text-slate-100">{group.heading}</p>}
+      <ul className="flex list-disc flex-col gap-1 pl-4 marker:text-slate-500">
+        {group.items.map((item) => (
           <li key={item} className="text-sm leading-relaxed text-slate-200 text-pretty">
             {item}
           </li>
@@ -21,14 +32,38 @@ function DetailGroup({ title, items }: { title: string; items: string[] }) {
   )
 }
 
+function WorkshopButton() {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" className="w-full sm:w-auto">
+          Request a workshop
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-sm border-slate-600 bg-brand-navy-2 text-slate-100">
+        <DialogHeader>
+          <DialogTitle className="text-slate-50">Request a workshop</DialogTitle>
+          <DialogDescription className="leading-relaxed text-slate-300">
+            Workshop requests are available to members. The organization stays anonymous until it accepts.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button">Close</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function PipelineCard({ row, highlight, open, onToggle }: {
   row: PipelineRow
-  highlight: string | null
+  highlight: Set<string>
   open: boolean
   onToggle: () => void
 }) {
   const panelId = useId()
-  const workshopHelpId = useId()
 
   return (
     <li className={`${CARD_CLASS} p-0 transition-colors ${open ? "border-[var(--brand-teal)]/50" : ""}`}>
@@ -39,7 +74,7 @@ function PipelineCard({ row, highlight, open, onToggle }: {
         aria-controls={panelId}
         className={`flex w-full min-w-0 items-start gap-3 rounded-2xl p-4 text-left hover:bg-brand-navy-1/40 sm:p-5 ${FOCUS_RING}`}
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <StagePill stage={row.stage} />
             {row.timing && (
@@ -49,14 +84,15 @@ function PipelineCard({ row, highlight, open, onToggle }: {
               <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-xs font-semibold text-amber-200">New</span>
             )}
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-0.5 text-xs font-medium text-slate-400">Reviewing:</span>
             {row.reviewAreas.map((a) => (
-              <Chip key={a} highlight={a === highlight}>
+              <Chip key={a} highlight={highlight.has(a)}>
                 {a}
               </Chip>
             ))}
           </div>
-          <p className="text-xs text-slate-400">{`${row.industryGroup} · ${row.hqCountry} · ${row.sizeBand} employees`}</p>
+          <p className="text-xs leading-relaxed text-slate-400 text-pretty">{row.summary}</p>
         </div>
         <ChevronDown
           className={`mt-1 h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200 motion-reduce:transition-none ${
@@ -74,36 +110,29 @@ function PipelineCard({ row, highlight, open, onToggle }: {
         }`}
       >
         <div className="overflow-hidden">
-          <div className="flex flex-col gap-5 border-t border-slate-800 px-4 pb-5 pt-4 sm:px-5">
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="flex flex-col gap-6 border-t border-slate-800 px-4 pb-5 pt-5 sm:px-5">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
               {row.detail.map((g) => (
-                <DetailGroup key={g.title} title={g.title} items={g.items} />
+                <DetailBlock key={g.title} group={g} />
               ))}
             </div>
 
             {row.specialist && (
-              <div className="flex flex-col gap-3 rounded-xl border border-primary/30 bg-brand-navy-1/50 p-4">
-                <h4 className="text-sm font-semibold text-slate-100">{row.specialist.title}</h4>
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <section className="flex flex-col gap-4 rounded-xl border border-[var(--brand-teal)]/40 bg-[var(--brand-teal)]/5 p-4 sm:p-5">
+                <h4 className="text-sm font-semibold text-slate-50 text-pretty">{row.specialist.title}</h4>
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
                   {row.specialist.groups.map((g) => (
-                    <DetailGroup key={g.title} title={g.title} items={g.items} />
+                    <DetailBlock key={g.title} group={g} />
                   ))}
                 </div>
-              </div>
+              </section>
             )}
 
             <div className="flex flex-col gap-3 border-t border-slate-800 pt-4 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-slate-400">
+              <p className="text-xs leading-relaxed text-slate-400 text-pretty">
                 {`Contributed ${row.contributed} via ${row.contributedAt} · Ref ${row.id}`}
               </p>
-              <div className="flex flex-col gap-1 sm:items-end">
-                <Button type="button" disabled aria-describedby={workshopHelpId} className="w-full sm:w-auto">
-                  Request a workshop
-                </Button>
-                <p id={workshopHelpId} className="text-xs text-slate-400 sm:text-right">
-                  Available to members. The organization stays anonymous until it accepts.
-                </p>
-              </div>
+              <WorkshopButton />
             </div>
           </div>
         </div>
@@ -114,17 +143,18 @@ function PipelineCard({ row, highlight, open, onToggle }: {
 
 export function PipelineList({ rows, highlight, label }: {
   rows: PipelineRow[]
-  highlight: string | null
+  highlight: string[]
   label: string
 }) {
   const [openId, setOpenId] = useState<string | null>(null)
+  const highlightSet = new Set(highlight)
   return (
     <ul className="flex flex-col gap-3" aria-label={label}>
       {rows.map((row) => (
         <PipelineCard
           key={row.id}
           row={row}
-          highlight={highlight}
+          highlight={highlightSet}
           open={openId === row.id}
           onToggle={() => setOpenId((cur) => (cur === row.id ? null : row.id))}
         />

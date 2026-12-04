@@ -4,61 +4,67 @@ import { useEffect, useMemo, useState } from "react"
 import { Info } from "lucide-react"
 import { GlobalNav } from "@/components/global-nav"
 import { GlobalFooter } from "@/components/global-footer"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   EMPTY_FILTERS,
   TOTAL_ORGS,
   filterOrgs,
-  getArea,
-  getAreas,
-  type FilterKey,
+  getPipeline,
+  prioritizingServices,
   type Filters,
+  type SingleFilterKey,
 } from "@/lib/hr-vendor-data"
 import { FilterBar } from "@/components/hr-preview/filter-bar"
-import { MarketTab } from "@/components/hr-preview/market-tab"
 import { PipelineTab } from "@/components/hr-preview/pipeline-tab"
 import { ExploreTab } from "@/components/hr-preview/explore-tab"
-import { CARD_CLASS, FOCUS_RING } from "@/components/hr-preview/ui"
+import { FOCUS_RING } from "@/components/hr-preview/ui"
 
-export type HrTab = "market" | "pipeline" | "explore"
+export type HrTab = "pipeline" | "explore"
 
-const AREAS = getAreas()
+export const FILTER_PARAMS: Record<SingleFilterKey, string> = {
+  priority: "priority",
+  region: "hq",
+  size: "size",
+  aiStage: "ai",
+}
+
 const TAB_TRIGGER = `rounded-lg px-3 py-2 text-sm font-medium text-slate-300 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground ${FOCUS_RING}`
 
-export function HrPreviewClient({ initialCategory, initialTab, initialQuestion }: {
-  initialCategory: string
+export function HrPreviewClient({ initialTab, initialQuestion, initialFilters }: {
   initialTab: HrTab
   initialQuestion: string
+  initialFilters: Filters
 }) {
-  const [category, setCategory] = useState(initialCategory)
   const [tab, setTab] = useState<HrTab>(initialTab)
   const [questionKey, setQuestionKey] = useState(initialQuestion)
-  const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS)
+  const [filters, setFilters] = useState<Filters>(initialFilters)
 
-  const area = getArea(category)
   const orgs = useMemo(() => filterOrgs(filters), [filters])
+  const exploreOrgs = useMemo(() => prioritizingServices(orgs, filters.services), [orgs, filters.services])
+  const pipelineCount = useMemo(() => getPipeline(orgs, { services: filters.services }).length, [orgs, filters.services])
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    params.set("category", category)
+    const params = new URLSearchParams()
     params.set("tab", tab)
     if (tab === "explore") params.set("q", questionKey)
-    else params.delete("q")
+    if (filters.services.length > 0) params.set("services", filters.services.join(","))
+    for (const [key, param] of Object.entries(FILTER_PARAMS) as [SingleFilterKey, string][]) {
+      const value = filters[key]
+      if (value) params.set(param, value)
+    }
     window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`)
-  }, [category, tab, questionKey])
+  }, [tab, questionKey, filters])
 
-  function setFilter(key: FilterKey, value: string | null) {
+  function setFilter(key: SingleFilterKey, value: string | null) {
     setFilters((prev) => ({ ...prev, [key]: value }))
+  }
+
+  function setServices(services: string[]) {
+    setFilters((prev) => ({ ...prev, services }))
   }
 
   function clearFilters() {
     setFilters(EMPTY_FILTERS)
-  }
-
-  function showPipeline() {
-    setTab("pipeline")
-    document.getElementById("hr-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
 
   return (
@@ -86,35 +92,12 @@ export function HrPreviewClient({ initialCategory, initialTab, initialQuestion }
           </div>
         </header>
 
-        <section aria-labelledby="category-heading" className={`${CARD_CLASS} flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between`}>
-          <div className="flex flex-col gap-1">
-            <h2 id="category-heading" className="text-lg font-semibold text-slate-50">
-              <label htmlFor="category-select">Your category</label>
-            </h2>
-            <p className="text-sm text-slate-400">Everything below re-centers on the category you sell into.</p>
-          </div>
-          <Select value={area.slug} onValueChange={setCategory}>
-            <SelectTrigger
-              id="category-select"
-              className={`h-12 w-full border-[var(--brand-teal)]/50 bg-brand-navy-3 text-base font-medium text-slate-50 sm:w-[26rem] ${FOCUS_RING}`}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="max-h-96 border-slate-600 bg-brand-navy-2 text-slate-100">
-              {AREAS.map((a) => (
-                <SelectItem key={a.slug} value={a.slug}>
-                  {a.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </section>
-
         <FilterBar
           filters={filters}
+          onServicesChange={setServices}
           onChange={setFilter}
           onClear={clearFilters}
-          shown={orgs.length}
+          shown={tab === "pipeline" ? pipelineCount : exploreOrgs.length}
           total={TOTAL_ORGS}
         />
 
@@ -125,9 +108,6 @@ export function HrPreviewClient({ initialCategory, initialTab, initialQuestion }
           className="scroll-mt-48 gap-6"
         >
           <TabsList className="h-auto w-full justify-start gap-1 rounded-xl border border-primary/20 bg-brand-navy-2 p-1 sm:w-auto">
-            <TabsTrigger value="market" className={TAB_TRIGGER}>
-              Your market
-            </TabsTrigger>
             <TabsTrigger value="pipeline" className={TAB_TRIGGER}>
               Review pipeline
             </TabsTrigger>
@@ -136,14 +116,16 @@ export function HrPreviewClient({ initialCategory, initialTab, initialQuestion }
             </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="market">
-            <MarketTab orgs={orgs} area={area} onSeeAll={showPipeline} onClearFilters={clearFilters} />
-          </TabsContent>
           <TabsContent value="pipeline">
-            <PipelineTab orgs={orgs} area={area} onClearFilters={clearFilters} />
+            <PipelineTab orgs={orgs} services={filters.services} onClearFilters={clearFilters} />
           </TabsContent>
           <TabsContent value="explore">
-            <ExploreTab orgs={orgs} questionKey={questionKey} onSelect={setQuestionKey} />
+            <ExploreTab
+              orgs={exploreOrgs}
+              questionKey={questionKey}
+              onSelect={setQuestionKey}
+              servicesSelected={filters.services.length > 0}
+            />
           </TabsContent>
         </Tabs>
       </main>

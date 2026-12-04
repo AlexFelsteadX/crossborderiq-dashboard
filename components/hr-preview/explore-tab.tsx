@@ -4,14 +4,16 @@ import { useMemo, useState } from "react"
 import { Search } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { blockNote, getQuestion, getQuestionGroups, tallyQuestion, type OrgSet } from "@/lib/hr-vendor-data"
+import { MarketInsights } from "./market-insights"
 import { BarList, CARD_CLASS, FOCUS_RING, FloorState, PanelFooter } from "./ui"
 
 const GROUPS = getQuestionGroups()
 
-export function ExploreTab({ orgs, questionKey, onSelect }: {
+export function ExploreTab({ orgs, questionKey, onSelect, servicesSelected }: {
   orgs: OrgSet
   questionKey: string
   onSelect: (key: string) => void
+  servicesSelected: boolean
 }) {
   const [query, setQuery] = useState("")
   const question = getQuestion(questionKey)
@@ -125,6 +127,8 @@ export function ExploreTab({ orgs, questionKey, onSelect }: {
           {tally.meetsFloor && <PanelFooter base={tally.base} multi={tally.multi} />}
         </div>
       </div>
+
+      <MarketInsights orgs={orgs} servicesSelected={servicesSelected} />
     </section>
   )
 }

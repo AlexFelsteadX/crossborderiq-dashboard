@@ -28,8 +28,11 @@ type RawOrg = {
   hq_country: string
   hq_region: string
   based_country: string
+  based_region: string
   industry: string
   industry_group: string
+  sub_sector: string
+  sub_sector_group: string
   size_band: string
   contributed: string
   is_new: boolean
@@ -38,13 +41,14 @@ type RawOrg = {
 }
 
 export type Filters = {
+  services: string[]
+  priority: string | null
   region: string | null
   size: string | null
-  priority: string | null
   aiStage: string | null
 }
 
-export type FilterKey = keyof Filters
+export type SingleFilterKey = "priority" | "region" | "size" | "aiStage"
 
 export type Bar = { label: string; count: number; pct: number }
 
@@ -55,17 +59,11 @@ export type Tally = {
   bars: Bar[]
 }
 
-export type Stat = {
-  label: string
-  count: number
-  base: number
-  pct: number
-  meetsFloor: boolean
-}
-
 export type StageName = "Review underway" | "Review planned" | "Being considered"
 
 export type PipelineSort = "stage" | "timing" | "newest"
+
+export type DetailGroup = { title: string; heading?: string; items: string[] }
 
 export type PipelineRow = {
   id: string
@@ -74,18 +72,16 @@ export type PipelineRow = {
   timing: string | null
   timingIndex: number
   reviewAreas: string[]
-  industryGroup: string
-  hqCountry: string
-  sizeBand: string
+  summary: string
   isNew: boolean
   contributed: string
   contributedAt: string
-  detail: { title: string; items: string[] }[]
-  specialist: { title: string; groups: { title: string; items: string[] }[] } | null
+  detail: DetailGroup[]
+  specialist: { title: string; groups: DetailGroup[] } | null
 }
 
 const data = sample as unknown as {
-  meta: { floor: number; sample_size: number }
+  meta: { floor: number; sample_size: number; sub_sector_min_shared: number }
   areas: Area[]
   questions: Question[]
   orgs: RawOrg[]
@@ -93,14 +89,21 @@ const data = sample as unknown as {
 
 export const FLOOR = data.meta.floor
 export const TOTAL_ORGS = data.orgs.length
-export const DEFAULT_AREA_SLUG = "learning"
 export const DEFAULT_QUESTION_KEY = "hr_pressures"
-export const EMPTY_FILTERS: Filters = { region: null, size: null, priority: null, aiStage: null }
+export const EMPTY_FILTERS: Filters = { services: [], priority: null, region: null, size: null, aiStage: null }
 export const STAGE_NAMES: StageName[] = ["Review underway", "Review planned", "Being considered"]
+export const SIZE_BANDS = ["Under 1,000", "1,000 to 4,999", "5,000 to 9,999", "10,000+"]
 
 const QUESTIONS = new Map(data.questions.map((q) => [q.key, q]))
-const NO_INVESTMENT = "No new or expanded investment is currently planned"
-const BUDGET_UP = ["Increase significantly", "Increase somewhat"]
+const SIZE_BAND_MAP: Record<string, string> = {
+  "Fewer than 250": "Under 1,000",
+  "250 – 999": "Under 1,000",
+  "1,000 – 4,999": "1,000 to 4,999",
+  "5,000 – 9,999": "5,000 to 9,999",
+  "10,000 – 24,999": "10,000+",
+  "25,000 – 49,999": "10,000+",
+  "50,000+": "10,000+",
+}
 const REGION_ORDER = [
   "UK & Ireland",
   "Continental Europe",
@@ -110,7 +113,14 @@ const REGION_ORDER = [
   "Latin America",
   "Asia-Pacific (APAC)",
 ]
+const AI_HEADINGS = ["Currently using AI in", "Testing AI in", "Planning to use AI in"]
+const NOT_USING_AI = "Not currently using or exploring AI"
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+const SUB_SECTOR_COUNTS = data.orgs.reduce<Record<string, number>>((acc, o) => {
+  acc[o.sub_sector] = (acc[o.sub_sector] ?? 0) + 1
+  return acc
+}, {})
 
 function pct(count: number, base: number) {
   return base > 0 ? Math.round((count / base) * 100) : 0
@@ -137,20 +147,27 @@ function chose(org: RawOrg, key: string, labels: string[]) {
   return decode(org, key).some((label) => labels.includes(label))
 }
 
-function makeStat(label: string, count: number, base: number): Stat {
-  return { label, count, base, pct: pct(count, base), meetsFloor: base >= FLOOR }
+function reviewStage(org: RawOrg) {
+  const pos = org.answers.hr_review_position?.[0]
+  return pos !== undefined && pos < 3 ? pos : null
+}
+
+export function sizeBand(formBand: string) {
+  return SIZE_BAND_MAP[formBand] ?? formBand
+}
+
+function sectorLabel(org: RawOrg) {
+  return (SUB_SECTOR_COUNTS[org.sub_sector] ?? 0) >= data.meta.sub_sector_min_shared
+    ? org.sub_sector
+    : org.sub_sector_group
 }
 
 export function getAreas(): Area[] {
   return data.areas
 }
 
-export function getArea(slug: string | null | undefined): Area {
-  return data.areas.find((a) => a.slug === slug) ?? data.areas.find((a) => a.slug === DEFAULT_AREA_SLUG)!
-}
-
-export function isAreaSlug(slug: string | null | undefined) {
-  return data.areas.some((a) => a.slug === slug)
+export function serviceLabels(slugs: string[]): string[] {
+  return data.areas.filter((a) => slugs.includes(a.slug)).map((a) => a.label)
 }
 
 export function getQuestion(key: string | null | undefined): Question {
@@ -177,37 +194,62 @@ export function blockNote(block: string): string | null {
   return null
 }
 
-export function getFilterOptions(): Record<FilterKey, string[]> {
+export function getFilterOptions(): Record<SingleFilterKey, string[]> {
   const present = new Set(data.orgs.map((o) => o.hq_region))
   const regions = [
     ...REGION_ORDER.filter((r) => present.has(r)),
     ...[...present].filter((r) => !REGION_ORDER.includes(r)).sort(),
   ]
   return {
-    region: regions,
-    size: question("hr_segment_employee_count").options,
     priority: question("hr_priority_areas").options,
+    region: regions,
+    size: SIZE_BANDS,
     aiStage: question("hr_ai_stage").options,
   }
 }
 
-export const FILTER_LABELS: Record<FilterKey, string> = {
-  region: "HQ region",
-  size: "Employees",
+export const FILTER_LABELS: Record<SingleFilterKey | "services", string> = {
+  services: "Services you provide",
   priority: "Highest priority",
+  region: "HQ location",
+  size: "Number of employees",
   aiStage: "AI stage",
+}
+
+export function sanitizeFilters(raw: Partial<Record<keyof Filters, string | undefined>>): Filters {
+  const options = getFilterOptions()
+  const pick = (key: SingleFilterKey) => {
+    const v = raw[key]
+    return v && options[key].includes(v) ? v : null
+  }
+  const slugs = new Set(data.areas.map((a) => a.slug))
+  return {
+    services: (raw.services ?? "").split(",").filter((s) => slugs.has(s)),
+    priority: pick("priority"),
+    region: pick("region"),
+    size: pick("size"),
+    aiStage: pick("aiStage"),
+  }
 }
 
 export type OrgSet = RawOrg[]
 
+// Applies the four single-select filters. "Services you provide" is applied
+// separately because it means different things on each tab.
 export function filterOrgs(filters: Filters): OrgSet {
   return data.orgs.filter(
     (o) =>
       (!filters.region || o.hq_region === filters.region) &&
-      (!filters.size || o.size_band === filters.size) &&
+      (!filters.size || sizeBand(o.size_band) === filters.size) &&
       (!filters.priority || chose(o, "hr_priority_areas", [filters.priority])) &&
       (!filters.aiStage || chose(o, "hr_ai_stage", [filters.aiStage])),
   )
+}
+
+export function prioritizingServices(orgs: OrgSet, services: string[]): OrgSet {
+  const labels = serviceLabels(services)
+  if (labels.length === 0) return orgs
+  return orgs.filter((o) => chose(o, "hr_priority_areas", labels))
 }
 
 export function tallyQuestion(orgs: OrgSet, key: string, limit?: number): Tally {
@@ -226,99 +268,14 @@ export function tallyQuestion(orgs: OrgSet, key: string, limit?: number): Tally 
   }
 }
 
-export function getHeadline(orgs: OrgSet, area: Area) {
-  const reviewing = orgs.filter((o) => {
-    const pos = o.answers.hr_review_position?.[0]
-    return pos !== undefined && pos < 3 && chose(o, "hr_review_areas", [area.label])
-  }).length
-
-  const priorityBase = orgs.filter((o) => answered(o, "hr_priority_areas"))
-  const investBase = orgs.filter((o) => answered(o, area.keys.invest))
-  const budgetBase = orgs.filter((o) => answered(o, "hr_investment_direction"))
-
+export function getMarketInsights(orgs: OrgSet) {
   return {
-    reviewing: makeStat("Reviewing providers in your category", reviewing, orgs.length),
-    priority: makeStat(
-      "Call it a top priority",
-      priorityBase.filter((o) => chose(o, "hr_priority_areas", [area.label])).length,
-      priorityBase.length,
-    ),
-    invest: makeStat(
-      "Plan to invest",
-      investBase.filter((o) => !decode(o, area.keys.invest).includes(NO_INVESTMENT)).length,
-      investBase.length,
-    ),
-    budget: makeStat(
-      "Budgets going up",
-      budgetBase.filter((o) => chose(o, "hr_investment_direction", BUDGET_UP)).length,
-      budgetBase.length,
-    ),
+    pressures: tallyQuestion(orgs, "hr_pressures", 5),
+    outcomes: tallyQuestion(orgs, "hr_desired_outcomes", 5),
+    aiStages: tallyQuestion(orgs, "hr_ai_stage"),
+    tech: tallyQuestion(orgs, "hr_tech_in_use", 10),
+    providers: tallyQuestion(orgs, "hr_external_providers", 10),
   }
-}
-
-export function getInPlace(orgs: OrgSet, area: Area): Stat[] {
-  const hasTech = area.tech.length > 0
-  const hasProviders = area.providers.length > 0
-  const stats: Stat[] = []
-  if (hasTech) {
-    const base = orgs.filter((o) => answered(o, "hr_tech_in_use"))
-    stats.push(
-      makeStat(
-        "Use dedicated technology",
-        base.filter((o) => chose(o, "hr_tech_in_use", area.tech)).length,
-        base.length,
-      ),
-    )
-  }
-  if (hasProviders) {
-    const base = orgs.filter((o) => answered(o, "hr_external_providers"))
-    stats.push(
-      makeStat(
-        "Use an external provider",
-        base.filter((o) => chose(o, "hr_external_providers", area.providers)).length,
-        base.length,
-      ),
-    )
-  }
-  if (hasTech || hasProviders) {
-    const base = orgs.filter(
-      (o) => (!hasTech || answered(o, "hr_tech_in_use")) && (!hasProviders || answered(o, "hr_external_providers")),
-    )
-    stats.push(
-      makeStat(
-        "Nothing in place yet",
-        base.filter(
-          (o) =>
-            !(hasTech && chose(o, "hr_tech_in_use", area.tech)) &&
-            !(hasProviders && chose(o, "hr_external_providers", area.providers)),
-        ).length,
-        base.length,
-      ),
-    )
-  }
-  return stats
-}
-
-export function getOnTheirMind(orgs: OrgSet, area: Area) {
-  const prioritizers = orgs.filter((o) => chose(o, "hr_priority_areas", [area.label]))
-  return {
-    pressures: tallyQuestion(prioritizers, "hr_pressures", 5),
-    outcomes: tallyQuestion(prioritizers, "hr_desired_outcomes", 5),
-  }
-}
-
-export function getAiProfile(orgs: OrgSet, area: Area) {
-  const stages = tallyQuestion(orgs, "hr_ai_stage")
-  let inCategory: Stat | null = null
-  if (area.ai.length > 0) {
-    const base = orgs.filter((o) => answered(o, "hr_ai_stage"))
-    inCategory = makeStat(
-      "Use AI in this category",
-      base.filter((o) => chose(o, "hr_ai_use_areas", area.ai)).length,
-      base.length,
-    )
-  }
-  return { stages, inCategory }
 }
 
 function monthValue(label: string) {
@@ -326,18 +283,25 @@ function monthValue(label: string) {
   return Number(y) * 12 + Math.max(0, MONTHS.indexOf(m))
 }
 
-function toRow(o: RawOrg): PipelineRow {
-  const stageIndex = o.answers.hr_review_position[0]
+function aiGroup(o: RawOrg): DetailGroup | null {
+  const stageIdx = o.answers.hr_ai_stage?.[0]
+  if (stageIdx === undefined) return null
+  if (stageIdx === 3) return { title: "AI", items: [NOT_USING_AI] }
+  const areas = decode(o, "hr_ai_use_areas")
+  if (areas.length === 0) return { title: "AI", items: decode(o, "hr_ai_stage") }
+  return { title: "AI", heading: AI_HEADINGS[stageIdx], items: areas }
+}
+
+function toRow(o: RawOrg, stageIndex: number): PipelineRow {
   const timingIdx = o.answers.hr_review_decision_timing?.[0]
-  const aiStage = decode(o, "hr_ai_stage")
-  const aiAreas = decode(o, "hr_ai_use_areas")
-  const detail = [
+  const ai = aiGroup(o)
+  const detail: DetailGroup[] = [
     { title: "Priorities", items: decode(o, "hr_priority_areas") },
     { title: "Pressures", items: decode(o, "hr_pressures") },
     { title: "Outcomes they want", items: decode(o, "hr_desired_outcomes") },
     { title: "Technology in place", items: decode(o, "hr_tech_in_use") },
     { title: "External providers", items: decode(o, "hr_external_providers") },
-    { title: "AI", items: [...aiStage, ...aiAreas.map((a) => `Used in: ${a}`)] },
+    ...(ai ? [ai] : []),
     { title: "Budget direction", items: decode(o, "hr_investment_direction") },
     { title: "Scope of role", items: decode(o, "hr_remit_scope") },
   ].filter((g) => g.items.length > 0)
@@ -347,11 +311,11 @@ function toRow(o: RawOrg): PipelineRow {
   let specialist: PipelineRow["specialist"] = null
   if (specialistArea) {
     const groups = [
-      { title: "How they work today", items: decode(o, specialistArea.keys.approach) },
-      { title: "What they want to fix", items: decode(o, specialistArea.keys.needs) },
-      { title: "What they plan to buy", items: decode(o, specialistArea.keys.invest) },
+      { title: "What they do today", items: decode(o, specialistArea.keys.approach) },
+      { title: "What they want to improve", items: decode(o, specialistArea.keys.needs) },
+      { title: "Where they plan to invest", items: decode(o, specialistArea.keys.invest) },
     ].filter((g) => g.items.length > 0)
-    if (groups.length > 0) specialist = { title: specialistArea.label, groups }
+    if (groups.length > 0) specialist = { title: `Additional insights on ${specialistArea.label}`, groups }
   }
 
   return {
@@ -361,9 +325,7 @@ function toRow(o: RawOrg): PipelineRow {
     timing: timingIdx !== undefined ? question("hr_review_decision_timing").options[timingIdx] : null,
     timingIndex: timingIdx ?? 99,
     reviewAreas: decode(o, "hr_review_areas"),
-    industryGroup: o.industry_group,
-    hqCountry: o.hq_country,
-    sizeBand: o.size_band,
+    summary: `${sectorLabel(o)} · ${sizeBand(o.size_band)} employees · HQ ${o.hq_country} · Leader based in ${o.based_country}`,
     isNew: o.is_new,
     contributed: o.contributed,
     contributedAt: o.contributed_at,
@@ -374,17 +336,18 @@ function toRow(o: RawOrg): PipelineRow {
 
 export function getPipeline(
   orgs: OrgSet,
-  options: { areaLabel?: string | null; sort?: PipelineSort } = {},
+  options: { services?: string[]; sort?: PipelineSort } = {},
 ): PipelineRow[] {
-  const { areaLabel = null, sort = "stage" } = options
+  const { services = [], sort = "stage" } = options
+  const labels = serviceLabels(services)
   const contributed = new Map(orgs.map((o) => [o.id, monthValue(o.contributed)]))
-  const rows = orgs
-    .filter((o) => {
-      const pos = o.answers.hr_review_position?.[0]
-      return pos !== undefined && pos < 3
-    })
-    .map(toRow)
-    .filter((r) => !areaLabel || r.reviewAreas.includes(areaLabel))
+  const rows: PipelineRow[] = []
+  for (const o of orgs) {
+    const stage = reviewStage(o)
+    if (stage === null) continue
+    if (labels.length > 0 && !chose(o, "hr_review_areas", labels)) continue
+    rows.push(toRow(o, stage))
+  }
 
   const byId = (a: PipelineRow, b: PipelineRow) => a.id.localeCompare(b.id)
   const newest = (a: PipelineRow, b: PipelineRow) =>
