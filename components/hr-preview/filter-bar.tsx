@@ -91,16 +91,17 @@ function ServicesFilter({ selected, onChange }: { selected: string[]; onChange: 
   )
 }
 
-export function FilterBar({ filters, onServicesChange, onChange, onClear, shown, total }: {
+export function FilterBar({ filters, onServicesChange, onChange, onClear, shown, total, stageActive = false }: {
   filters: Filters
   onServicesChange: (slugs: string[]) => void
   onChange: (key: SingleFilterKey, value: string | null) => void
   onClear: () => void
   shown: number
   total: number
+  stageActive?: boolean
 }) {
   const active = SINGLE_KEYS.filter((k) => filters[k])
-  const hasAny = active.length > 0 || filters.services.length > 0
+  const hasAny = active.length > 0 || filters.services.length > 0 || stageActive
   const [scrolled, setScrolled] = useState(false)
 
   useEffect(() => {
