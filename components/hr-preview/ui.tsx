@@ -3,8 +3,20 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { FLOOR, type Bar, type StageName } from "@/lib/hr-vendor-data"
 
-export const CARD_CLASS =
-  "min-w-0 rounded-2xl border border-primary/20 bg-gradient-to-b from-brand-navy-2 to-brand-navy-3 p-5 shadow-[0_0_30px_-10px_rgb(var(--brand-teal-rgb)_/_0.15)]"
+export const SURFACE_BORDER = "border-slate-700/50"
+
+export const CARD_CLASS = `min-w-0 rounded-2xl border ${SURFACE_BORDER} bg-brand-navy-2 p-5 shadow-[0_1px_2px_rgb(0_0_0_/_0.25),0_6px_16px_-8px_rgb(0_0_0_/_0.5)]`
+
+export const CARD_HOVER_SHADOW = "hover:shadow-[0_2px_4px_rgb(0_0_0_/_0.3),0_14px_28px_-10px_rgb(0_0_0_/_0.6)]"
+
+export const CARD_OPEN_SHADOW =
+  "shadow-[0_4px_8px_rgb(0_0_0_/_0.35),0_20px_44px_-12px_rgb(0_0_0_/_0.75),0_0_36px_-10px_rgb(var(--brand-teal-rgb)_/_0.35)]"
+
+export const STAGE_STRIP: Record<StageName, string> = {
+  "Review underway": "bg-brand-teal",
+  "Review planned": "bg-sky-400",
+  "Being considered": "bg-slate-500",
+}
 
 export const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-teal)] focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy"
@@ -113,8 +125,8 @@ export function BarList({ bars, label }: { bars: Bar[]; label: string }) {
 
 const STAGE_STYLES: Record<StageName, string> = {
   "Review underway": "border-[var(--brand-teal)]/50 bg-[var(--brand-teal)]/15 text-teal-200",
-  "Review planned": "border-sky-400/40 bg-sky-400/10 text-sky-200",
-  "Being considered": "border-slate-500/50 bg-slate-500/10 text-slate-300",
+  "Review planned": "border-sky-400/50 bg-sky-400/15 text-sky-200",
+  "Being considered": "border-slate-500/60 bg-slate-500/15 text-slate-300",
 }
 
 export function StagePill({ stage }: { stage: StageName }) {

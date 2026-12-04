@@ -12,7 +12,7 @@ import {
 } from "@/lib/hr-vendor-data"
 import { ClearFiltersLink } from "./filter-bar"
 import { PipelineList } from "./pipeline-list"
-import { FOCUS_RING, SectionHeading } from "./ui"
+import { FOCUS_RING, STAGE_STRIP, SectionHeading } from "./ui"
 
 const PAGE_SIZE = 10
 
@@ -62,7 +62,10 @@ export function PipelineTab({ orgs, services, onClearFilters }: {
         <dl className="flex flex-wrap gap-x-6 gap-y-2">
           {STAGE_NAMES.map((s) => (
             <div key={s} className="flex items-baseline gap-2">
-              <dt className="text-sm text-slate-400">{s}</dt>
+              <dt className="inline-flex items-center gap-2 text-sm text-slate-400">
+                <span aria-hidden="true" className={`h-3 w-1 rounded-full ${STAGE_STRIP[s]}`} />
+                {s}
+              </dt>
               <dd className="text-lg font-semibold text-slate-50 tabular-nums">{counts[s]}</dd>
             </div>
           ))}
