@@ -117,11 +117,6 @@ const AI_HEADINGS = ["Currently using AI in", "Testing AI in", "Planning to use 
 const NOT_USING_AI = "Not currently using or exploring AI"
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
-const SUB_SECTOR_COUNTS = data.orgs.reduce<Record<string, number>>((acc, o) => {
-  acc[o.sub_sector] = (acc[o.sub_sector] ?? 0) + 1
-  return acc
-}, {})
-
 function pct(count: number, base: number) {
   return base > 0 ? Math.round((count / base) * 100) : 0
 }
@@ -154,12 +149,6 @@ function reviewStage(org: RawOrg) {
 
 export function sizeBand(formBand: string) {
   return SIZE_BAND_MAP[formBand] ?? formBand
-}
-
-function sectorLabel(org: RawOrg) {
-  return (SUB_SECTOR_COUNTS[org.sub_sector] ?? 0) >= data.meta.sub_sector_min_shared
-    ? org.sub_sector
-    : org.sub_sector_group
 }
 
 export function getAreas(): Area[] {
@@ -325,7 +314,7 @@ function toRow(o: RawOrg, stageIndex: number): PipelineRow {
     timing: timingIdx !== undefined ? question("hr_review_decision_timing").options[timingIdx] : null,
     timingIndex: timingIdx ?? 99,
     reviewAreas: decode(o, "hr_review_areas"),
-    summary: `${sectorLabel(o)} · ${sizeBand(o.size_band)} employees · HQ ${o.hq_country} · Leader based in ${o.based_country}`,
+          summary: `${o.sub_sector} ·  ${sizeBand(o.size_band)} employees · HQ ${o.hq_country} · Leader based in ${o.based_country}`,
     isNew: o.is_new,
     contributed: o.contributed,
     contributedAt: o.contributed_at,
