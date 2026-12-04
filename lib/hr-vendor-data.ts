@@ -92,6 +92,15 @@ export const TOTAL_ORGS = data.orgs.length
 export const DEFAULT_QUESTION_KEY = "hr_pressures"
 export const EMPTY_FILTERS: Filters = { services: [], priority: null, region: null, size: null, aiStage: null }
 export const STAGE_NAMES: StageName[] = ["Review underway", "Review planned", "Being considered"]
+export const STAGE_PARAMS: Record<StageName, string> = {
+  "Review underway": "underway",
+  "Review planned": "planned",
+  "Being considered": "considered",
+}
+
+export function stageFromParam(param: string | null | undefined): StageName | null {
+  return STAGE_NAMES.find((s) => STAGE_PARAMS[s] === param) ?? null
+}
 export const SIZE_BANDS = ["Under 1,000", "1,000 to 4,999", "5,000 to 9,999", "10,000+"]
 
 const QUESTIONS = new Map(data.questions.map((q) => [q.key, q]))
@@ -314,7 +323,7 @@ function toRow(o: RawOrg, stageIndex: number): PipelineRow {
     timing: timingIdx !== undefined ? question("hr_review_decision_timing").options[timingIdx] : null,
     timingIndex: timingIdx ?? 99,
     reviewAreas: decode(o, "hr_review_areas"),
-          summary: `${o.sub_sector} ·  ${sizeBand(o.size_band)} employees · HQ ${o.hq_country} · Leader based in ${o.based_country}`,
+    summary: `${o.sub_sector} · ${o.size_band} employees · HQ ${o.hq_country} · Leader based in ${o.based_country}`,
     isNew: o.is_new,
     contributed: o.contributed,
     contributedAt: o.contributed_at,

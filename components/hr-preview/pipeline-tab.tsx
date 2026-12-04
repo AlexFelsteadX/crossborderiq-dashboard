@@ -9,6 +9,7 @@ import {
   serviceLabels,
   type OrgSet,
   type PipelineSort,
+  type StageName,
 } from "@/lib/hr-vendor-data"
 import { ClearFiltersLink } from "./filter-bar"
 import { PipelineList } from "./pipeline-list"
@@ -22,6 +23,39 @@ const SORTS: { value: PipelineSort; label: string }[] = [
   { value: "newest", label: "Newest" },
 ]
 
+const STAGE_SELECTED: Record<StageName, string> = {
+  "Review underway": "border-brand-teal bg-brand-teal text-brand-navy",
+  "Review planned": "border-sky-400 bg-sky-400 text-brand-navy",
+  "Being considered": "border-slate-500 bg-slate-500 text-slate-50",
+}
+
+const STAGE_BUTTON = `inline-flex h-9 items-center gap-2 rounded-full border px-3 text-sm font-medium transition-colors ${FOCUS_RING}`
+const STAGE_IDLE = "border-slate-700 bg-brand-navy-2 text-slate-200 hover:border-slate-500 hover:bg-brand-navy-1"
+
+function StageButton({ label, count, selected, selectedClass, marker, onClick }: {
+  label: string
+  count: number
+  selected: boolean
+  selectedClass: string
+  marker?: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`${STAGE_BUTTON} ${selected ? selectedClass : STAGE_IDLE}`}
+    >
+      {marker && (
+        <span aria-hidden="true" className={`h-3 w-1 rounded-full ${selected ? "bg-current opacity-60" : marker}`} />
+      )}
+      <span>{label}</span>
+      <span className="font-semibold tabular-nums">{count}</span>
+    </button>
+  )
+}
+
 function PipelineEmpty({ onClear }: { onClear: () => void }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-slate-700 px-4 py-10 text-center">
@@ -31,15 +65,18 @@ function PipelineEmpty({ onClear }: { onClear: () => void }) {
   )
 }
 
-export function PipelineTab({ orgs, services, onClearFilters }: {
+export function PipelineTab({ orgs, services, stage, onStageChange, onClearFilters }: {
   orgs: OrgSet
   services: string[]
+  stage: StageName | null
+  onStageChange: (stage: StageName | null) => void
   onClearFilters: () => void
 }) {
   const [sort, setSort] = useState<PipelineSort>("stage")
-  const rows = useMemo(() => getPipeline(orgs, { services, sort }), [orgs, services, sort])
+  const allRows = useMemo(() => getPipeline(orgs, { services, sort }), [orgs, services, sort])
+  const rows = useMemo(() => (stage ? allRows.filter((r) => r.stage === stage) : allRows), [allRows, stage])
   const highlight = useMemo(() => serviceLabels(services), [services])
-  const counts = getStageCounts(rows)
+  const counts = getStageCounts(allRows)
 
   const [visible, setVisible] = useState(PAGE_SIZE)
   const [prevRows, setPrevRows] = useState(rows)
@@ -59,19 +96,28 @@ export function PipelineTab({ orgs, services, onClearFilters }: {
       />
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <dl className="flex flex-wrap gap-x-6 gap-y-2">
+        <div role="group" aria-label="Filter by stage" className="flex flex-wrap gap-2">
+          <StageButton
+            label="All stages"
+            count={allRows.length}
+            selected={stage === null}
+            selectedClass="border-slate-200 bg-slate-100 text-brand-navy"
+            onClick={() => onStageChange(null)}
+          />
           {STAGE_NAMES.map((s) => (
-            <div key={s} className="flex items-baseline gap-2">
-              <dt className="inline-flex items-center gap-2 text-sm text-slate-400">
-                <span aria-hidden="true" className={`h-3 w-1 rounded-full ${STAGE_STRIP[s]}`} />
-                {s}
-              </dt>
-              <dd className="text-lg font-semibold text-slate-50 tabular-nums">{counts[s]}</dd>
-            </div>
+            <StageButton
+              key={s}
+              label={s}
+              count={counts[s]}
+              selected={stage === s}
+              selectedClass={STAGE_SELECTED[s]}
+              marker={STAGE_STRIP[s]}
+              onClick={() => onStageChange(stage === s ? null : s)}
+            />
           ))}
-        </dl>
+        </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <label htmlFor="pipeline-sort" className="text-sm text-slate-400">
             Sort
           </label>

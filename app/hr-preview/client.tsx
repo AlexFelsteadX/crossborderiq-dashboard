@@ -1,18 +1,22 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
-import { Info } from "lucide-react"
+import { useEffect, useMemo, useState, type ComponentType } from "react"
+import * as TabsPrimitive from "@radix-ui/react-tabs"
+import { BarChart3, Info, ListChecks } from "lucide-react"
 import { GlobalNav } from "@/components/global-nav"
 import { GlobalFooter } from "@/components/global-footer"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import {
   EMPTY_FILTERS,
+  STAGE_PARAMS,
   TOTAL_ORGS,
   filterOrgs,
   getPipeline,
+  getQuestionGroups,
   prioritizingServices,
   type Filters,
   type SingleFilterKey,
+  type StageName,
 } from "@/lib/hr-vendor-data"
 import { FilterBar } from "@/components/hr-preview/filter-bar"
 import { PipelineTab } from "@/components/hr-preview/pipeline-tab"
@@ -28,16 +32,48 @@ export const FILTER_PARAMS: Record<SingleFilterKey, string> = {
   aiStage: "ai",
 }
 
-const TAB_TRIGGER = `rounded-lg px-3 py-2 text-sm font-medium text-slate-300 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground ${FOCUS_RING}`
+const QUESTION_COUNT = getQuestionGroups().reduce((sum, g) => sum + g.questions.length, 0)
 
-export function HrPreviewClient({ initialTab, initialQuestion, initialFilters }: {
+function TabButton({ value, icon: Icon, title, description, badge, badgeLabel }: {
+  value: HrTab
+  icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>
+  title: string
+  description: string
+  badge: number
+  badgeLabel: string
+}) {
+  return (
+    <TabsPrimitive.Trigger
+      value={value}
+      className={`group flex min-w-0 items-start gap-3 rounded-xl border-2 border-slate-700/60 bg-brand-navy-2/60 p-4 text-left transition-colors hover:border-slate-500 hover:bg-brand-navy-2 data-[state=active]:border-[var(--brand-teal)] data-[state=active]:bg-[var(--brand-teal)]/10 data-[state=active]:hover:bg-[var(--brand-teal)]/10 ${FOCUS_RING}`}
+    >
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-700 bg-brand-navy-1 text-slate-400 transition-colors group-hover:text-slate-200 group-data-[state=active]:border-[var(--brand-teal)]/50 group-data-[state=active]:text-[var(--brand-teal)]">
+        <Icon className="h-5 w-5" aria-hidden={true} />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-base font-semibold text-slate-100">{title}</span>
+          <span className="shrink-0 rounded-full border border-slate-600 bg-brand-navy-1 px-2 py-0.5 text-xs font-semibold text-slate-300 tabular-nums group-data-[state=active]:border-[var(--brand-teal)] group-data-[state=active]:bg-[var(--brand-teal)] group-data-[state=active]:text-brand-navy">
+            {badge}
+            <span className="sr-only">{` ${badgeLabel}`}</span>
+          </span>
+        </span>
+        <span className="text-sm leading-snug text-slate-400 text-pretty">{description}</span>
+      </span>
+    </TabsPrimitive.Trigger>
+  )
+}
+
+export function HrPreviewClient({ initialTab, initialQuestion, initialFilters, initialStage }: {
   initialTab: HrTab
   initialQuestion: string
   initialFilters: Filters
+  initialStage: StageName | null
 }) {
   const [tab, setTab] = useState<HrTab>(initialTab)
   const [questionKey, setQuestionKey] = useState(initialQuestion)
   const [filters, setFilters] = useState<Filters>(initialFilters)
+  const [stage, setStage] = useState<StageName | null>(initialStage)
 
   const orgs = useMemo(() => filterOrgs(filters), [filters])
   const exploreOrgs = useMemo(() => prioritizingServices(orgs, filters.services), [orgs, filters.services])
@@ -52,8 +88,9 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters }:
       const value = filters[key]
       if (value) params.set(param, value)
     }
+    if (stage) params.set("stage", STAGE_PARAMS[stage])
     window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`)
-  }, [tab, questionKey, filters])
+  }, [tab, questionKey, filters, stage])
 
   function setFilter(key: SingleFilterKey, value: string | null) {
     setFilters((prev) => ({ ...prev, [key]: value }))
@@ -65,6 +102,7 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters }:
 
   function clearFilters() {
     setFilters(EMPTY_FILTERS)
+    setStage(null)
   }
 
   return (
@@ -102,6 +140,7 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters }:
           onClear={clearFilters}
           shown={tab === "pipeline" ? pipelineCount : exploreOrgs.length}
           total={TOTAL_ORGS}
+          stageActive={stage !== null}
         />
 
         <Tabs
@@ -110,17 +149,33 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters }:
           onValueChange={(v) => setTab(v as HrTab)}
           className="scroll-mt-48 gap-6"
         >
-          <TabsList className="h-auto w-full justify-start gap-1 rounded-xl border border-slate-700/50 bg-brand-navy-2 p-1 shadow-[0_1px_2px_rgb(0_0_0_/_0.25)] sm:w-auto">
-            <TabsTrigger value="pipeline" className={TAB_TRIGGER}>
-              Review pipeline
-            </TabsTrigger>
-            <TabsTrigger value="explore" className={TAB_TRIGGER}>
-              Explore the data
-            </TabsTrigger>
-          </TabsList>
+          <TabsPrimitive.List aria-label="Dashboard sections" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <TabButton
+              value="pipeline"
+              icon={ListChecks}
+              title="Review pipeline"
+              description="Organizations reviewing their providers, one opportunity at a time."
+              badge={pipelineCount}
+              badgeLabel={pipelineCount === 1 ? "matching opportunity" : "matching opportunities"}
+            />
+            <TabButton
+              value="explore"
+              icon={BarChart3}
+              title="Explore the data"
+              description="Every question we ask HR leaders, with the results."
+              badge={QUESTION_COUNT}
+              badgeLabel="questions"
+            />
+          </TabsPrimitive.List>
 
           <TabsContent value="pipeline">
-            <PipelineTab orgs={orgs} services={filters.services} onClearFilters={clearFilters} />
+            <PipelineTab
+              orgs={orgs}
+              services={filters.services}
+              stage={stage}
+              onStageChange={setStage}
+              onClearFilters={clearFilters}
+            />
           </TabsContent>
           <TabsContent value="explore">
             <ExploreTab

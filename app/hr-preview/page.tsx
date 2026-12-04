@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
-import { DEFAULT_QUESTION_KEY, isQuestionKey, sanitizeFilters } from "@/lib/hr-vendor-data"
+import { DEFAULT_QUESTION_KEY, isQuestionKey, sanitizeFilters, stageFromParam } from "@/lib/hr-vendor-data"
 import { HrPreviewClient, type HrTab } from "./client"
 
 export const metadata: Metadata = {
@@ -44,6 +44,7 @@ export default async function HrPreviewPage({
       initialTab={tab && TABS.includes(tab) ? tab : "pipeline"}
       initialQuestion={isQuestionKey(q) ? q! : DEFAULT_QUESTION_KEY}
       initialFilters={filters}
+      initialStage={stageFromParam(first(params.stage))}
     />
   )
 }
