@@ -67,12 +67,12 @@ function PipelineCard({ row, highlight, open, onToggle }: {
 
   return (
     <li className={`${CARD_CLASS} p-0 transition-colors ${open ? "border-[var(--brand-teal)]/50" : ""}`}>
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        aria-controls={panelId}
-        className={`flex w-full min-w-0 items-start gap-3 rounded-2xl p-4 text-left hover:bg-brand-navy-1/40 sm:p-5 ${FOCUS_RING}`}
+      {/* The whole collapsed card is a mouse/touch target; the button below provides keyboard and screen reader access. */}
+      <div
+        onClick={open ? undefined : onToggle}
+        className={`flex w-full min-w-0 flex-col gap-4 rounded-2xl p-4 sm:flex-row sm:items-center sm:p-5 ${
+          open ? "" : "cursor-pointer hover:bg-brand-navy-1/40"
+        }`}
       >
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -94,13 +94,27 @@ function PipelineCard({ row, highlight, open, onToggle }: {
           </div>
           <p className="text-xs leading-relaxed text-slate-400 text-pretty">{row.summary}</p>
         </div>
-        <ChevronDown
-          className={`mt-1 h-5 w-5 shrink-0 text-slate-400 transition-transform duration-200 motion-reduce:transition-none ${
-            open ? "rotate-180" : ""
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            onToggle()
+          }}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className={`inline-flex h-10 w-full shrink-0 items-center justify-center gap-1.5 rounded-lg border-2 px-4 text-sm font-semibold transition-colors sm:w-auto ${FOCUS_RING} ${
+            open
+              ? "border-[var(--brand-teal)] bg-transparent text-teal-200 hover:bg-[var(--brand-teal)]/10"
+              : "border-[var(--brand-teal)] bg-[var(--brand-teal)] text-brand-navy hover:bg-teal-400"
           }`}
-          aria-hidden="true"
-        />
-      </button>
+        >
+          {open ? "Hide details" : "View details"}
+          <ChevronDown
+            className={`h-4 w-4 transition-transform duration-200 motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+            aria-hidden="true"
+          />
+        </button>
+      </div>
 
       <div
         id={panelId}

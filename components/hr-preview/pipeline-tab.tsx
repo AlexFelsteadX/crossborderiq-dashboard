@@ -14,6 +14,8 @@ import { ClearFiltersLink } from "./filter-bar"
 import { PipelineList } from "./pipeline-list"
 import { FOCUS_RING, SectionHeading } from "./ui"
 
+const PAGE_SIZE = 10
+
 const SORTS: { value: PipelineSort; label: string }[] = [
   { value: "stage", label: "Stage" },
   { value: "timing", label: "Decision timing" },
@@ -38,6 +40,15 @@ export function PipelineTab({ orgs, services, onClearFilters }: {
   const rows = useMemo(() => getPipeline(orgs, { services, sort }), [orgs, services, sort])
   const highlight = useMemo(() => serviceLabels(services), [services])
   const counts = getStageCounts(rows)
+
+  const [visible, setVisible] = useState(PAGE_SIZE)
+  const [prevRows, setPrevRows] = useState(rows)
+  if (prevRows !== rows) {
+    setPrevRows(rows)
+    setVisible(PAGE_SIZE)
+  }
+  const shown = Math.min(visible, rows.length)
+  const remaining = rows.length - shown
 
   return (
     <section aria-labelledby="pipeline-heading" className="flex flex-col gap-5">
@@ -80,7 +91,29 @@ export function PipelineTab({ orgs, services, onClearFilters }: {
       </div>
 
       {rows.length > 0 ? (
-        <PipelineList rows={rows} highlight={highlight} label="Review pipeline" />
+        <>
+          <PipelineList rows={rows.slice(0, shown)} highlight={highlight} label="Review pipeline" />
+          <div className="flex flex-col items-center gap-3 pt-2">
+            {remaining > 0 ? (
+              <>
+                <p className="text-sm text-slate-400 tabular-nums" aria-live="polite">
+                  {`Showing ${shown} of ${rows.length} opportunities`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setVisible((v) => v + PAGE_SIZE)}
+                  className={`inline-flex h-10 items-center justify-center rounded-lg border-2 border-[var(--brand-teal)] px-5 text-sm font-semibold text-teal-200 transition-colors hover:bg-[var(--brand-teal)]/10 ${FOCUS_RING}`}
+                >
+                  {`Show ${Math.min(PAGE_SIZE, remaining)} more`}
+                </button>
+              </>
+            ) : (
+              <p className="text-sm text-slate-400 tabular-nums" aria-live="polite">
+                {`All ${rows.length} ${rows.length === 1 ? "opportunity" : "opportunities"} shown`}
+              </p>
+            )}
+          </div>
+        </>
       ) : (
         <PipelineEmpty onClear={onClearFilters} />
       )}
