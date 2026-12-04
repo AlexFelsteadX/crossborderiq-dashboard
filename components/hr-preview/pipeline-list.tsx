@@ -14,7 +14,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import type { DetailGroup, PipelineRow } from "@/lib/hr-vendor-data"
-import { CARD_CLASS, Chip, FOCUS_RING, StagePill } from "./ui"
+import { cn } from "@/lib/utils"
+import { CARD_CLASS, CARD_HOVER_SHADOW, CARD_OPEN_SHADOW, Chip, FOCUS_RING, STAGE_STRIP, StagePill } from "./ui"
 
 function DetailBlock({ group }: { group: DetailGroup }) {
   return (
@@ -66,7 +67,16 @@ function PipelineCard({ row, highlight, open, onToggle }: {
   const panelId = useId()
 
   return (
-    <li className={`${CARD_CLASS} p-0 transition-colors ${open ? "border-[var(--brand-teal)]/50" : ""}`}>
+    <li
+      className={cn(
+        CARD_CLASS,
+        "relative overflow-hidden p-0 transition-[transform,box-shadow,border-color] duration-200 ease-out motion-reduce:transition-[box-shadow,border-color]",
+        open
+          ? `border-brand-teal ${CARD_OPEN_SHADOW}`
+          : `${CARD_HOVER_SHADOW} hover:-translate-y-0.5 motion-reduce:hover:translate-y-0`,
+      )}
+    >
+      <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${STAGE_STRIP[row.stage]}`} />
       {/* The whole collapsed card is a mouse/touch target; the button below provides keyboard and screen reader access. */}
       <div
         onClick={open ? undefined : onToggle}
@@ -132,7 +142,7 @@ function PipelineCard({ row, highlight, open, onToggle }: {
             </div>
 
             {row.specialist && (
-              <section className="flex flex-col gap-4 rounded-xl border border-[var(--brand-teal)]/40 bg-[var(--brand-teal)]/5 p-4 sm:p-5">
+              <section className="flex flex-col gap-4 rounded-xl border border-l-4 border-[var(--brand-teal)]/25 border-l-[var(--brand-teal)] bg-[var(--brand-teal)]/[0.08] p-4 sm:p-5">
                 <h4 className="text-sm font-semibold text-slate-50 text-pretty">{row.specialist.title}</h4>
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
                   {row.specialist.groups.map((g) => (

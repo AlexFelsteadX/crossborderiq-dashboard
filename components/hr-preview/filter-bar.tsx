@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import { ChevronDown, X } from "lucide-react"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -100,9 +101,21 @@ export function FilterBar({ filters, onServicesChange, onChange, onClear, shown,
 }) {
   const active = SINGLE_KEYS.filter((k) => filters[k])
   const hasAny = active.length > 0 || filters.services.length > 0
+  const [scrolled, setScrolled] = useState(false)
+
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > 8)
+    update()
+    window.addEventListener("scroll", update, { passive: true })
+    return () => window.removeEventListener("scroll", update)
+  }, [])
 
   return (
-    <div className="sticky top-16 z-40 -mx-4 border-b border-primary/20 bg-brand-navy/95 px-4 py-3 backdrop-blur-sm sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+    <div
+      className={`sticky top-16 z-40 -mx-4 border-y border-slate-700/50 bg-brand-navy-2/95 px-4 py-3 backdrop-blur-sm transition-shadow duration-200 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 ${
+        scrolled ? "shadow-[0_10px_24px_-12px_rgb(0_0_0_/_0.8)]" : ""
+      }`}
+    >
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-5 lg:gap-3">
           <ServicesFilter selected={filters.services} onChange={onServicesChange} />

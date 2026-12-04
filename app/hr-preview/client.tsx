@@ -68,9 +68,12 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters }:
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-brand-navy">
-      <div className="fixed inset-0 -z-10 bg-brand-navy" />
-      <div className="fixed inset-0 -z-10 bg-[radial-gradient(ellipse_80%_50%_at_50%_-20%,rgb(var(--brand-teal-deep-rgb)_/_0.4),transparent)]" />
+    <div className="relative isolate flex min-h-screen flex-col">
+      <div aria-hidden="true" className="fixed inset-0 -z-10 bg-brand-navy-3" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_55%_45%_at_100%_0%,rgb(var(--brand-teal-rgb)_/_0.07),transparent_70%)]"
+      />
 
       <GlobalNav />
 
@@ -107,7 +110,7 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters }:
           onValueChange={(v) => setTab(v as HrTab)}
           className="scroll-mt-48 gap-6"
         >
-          <TabsList className="h-auto w-full justify-start gap-1 rounded-xl border border-primary/20 bg-brand-navy-2 p-1 sm:w-auto">
+          <TabsList className="h-auto w-full justify-start gap-1 rounded-xl border border-slate-700/50 bg-brand-navy-2 p-1 shadow-[0_1px_2px_rgb(0_0_0_/_0.25)] sm:w-auto">
             <TabsTrigger value="pipeline" className={TAB_TRIGGER}>
               Review pipeline
             </TabsTrigger>
