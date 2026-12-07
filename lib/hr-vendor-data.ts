@@ -232,10 +232,91 @@ export function sanitizeFilters(raw: Partial<Record<keyof Filters, string | unde
 
 export type OrgSet = RawOrg[]
 
+export const SAMPLE_ORGS: OrgSet = data.orgs
+
+type LiveOrg = {
+  id?: string | number | null
+  hq_country?: string | null
+  hq_region?: string | null
+  based_country?: string | null
+  based_region?: string | null
+  industry?: string | null
+  industry_group?: string | null
+  size_band?: string | null
+  sub_sector?: string | null
+  sub_sector_group?: string | null
+  event?: string | null
+  loaded_at?: string | null
+  answers?: Record<string, unknown> | null
+}
+
+const EMEA_REGIONS = ["Middle East", "UK & Ireland", "Continental Europe", "Africa"]
+const AMERICAS_REGIONS = ["North America", "Latin America"]
+const warnedAnswers = new Set<string>()
+
+function liveEvent(region: string | null | undefined) {
+  if (!region) return "People 1st Virtual Leaders Exchange"
+  if (EMEA_REGIONS.includes(region)) return "People 1st EMEA Virtual Leaders Exchange"
+  if (AMERICAS_REGIONS.includes(region)) return "People 1st Americas Virtual Leaders Exchange"
+  if (region === "Asia-Pacific (APAC)" || region === "Asia-Pacific") return "People 1st APAC Virtual Leaders Exchange"
+  return "People 1st Virtual Leaders Exchange"
+}
+
+function liveAnswers(raw: LiveOrg["answers"]): Record<string, number[]> {
+  const out: Record<string, number[]> = {}
+  for (const [key, value] of Object.entries(raw ?? {})) {
+    const q = QUESTIONS.get(key)
+    if (!q) continue
+    const indexes: number[] = []
+    for (const text of Array.isArray(value) ? value : [value]) {
+      if (typeof text !== "string") continue
+      const i = q.options.indexOf(text)
+      if (i === -1) {
+        const id = `${key}\u0000${text}`
+        if (!warnedAnswers.has(id)) {
+          warnedAnswers.add(id)
+          console.warn(`[hr-preview] Live answer for "${key}" does not match any option: "${text}"`)
+        }
+      } else if (!indexes.includes(i)) {
+        indexes.push(i)
+      }
+    }
+    // An answer with no recognized option is left out rather than counted as a response.
+    if (indexes.length > 0) out[key] = indexes
+  }
+  return out
+}
+
+// Converts rows from get_hr_preview_data into the same shape as the sample organizations.
+export function fromLive(rows: unknown): OrgSet {
+  if (!Array.isArray(rows)) return []
+  const now = new Date()
+  return (rows as LiveOrg[]).map((row) => {
+    const loaded = row.loaded_at ? new Date(row.loaded_at) : null
+    const valid = loaded !== null && !Number.isNaN(loaded.getTime())
+    return {
+      id: String(row.id ?? ""),
+      hq_country: row.hq_country ?? "",
+      hq_region: row.hq_region ?? "",
+      based_country: row.based_country ?? "",
+      based_region: row.based_region ?? "",
+      industry: row.industry ?? "",
+      industry_group: row.industry_group ?? "",
+      sub_sector: row.sub_sector ?? "",
+      sub_sector_group: row.sub_sector_group ?? "",
+      size_band: row.size_band ?? "",
+      contributed: valid ? `${MONTHS[loaded.getMonth()]} ${loaded.getFullYear()}` : "",
+      is_new: valid && loaded.getMonth() === now.getMonth() && loaded.getFullYear() === now.getFullYear(),
+      contributed_at: liveEvent(row.based_region),
+      answers: liveAnswers(row.answers),
+    }
+  })
+}
+
 // Applies the four single-select filters. "Services you provide" is applied
 // separately because it means different things on each tab.
-export function filterOrgs(filters: Filters): OrgSet {
-  return data.orgs.filter(
+export function filterOrgs(filters: Filters, source: OrgSet = SAMPLE_ORGS): OrgSet {
+  return source.filter(
     (o) =>
       (!filters.region || o.hq_region === filters.region) &&
       (!filters.size || sizeBand(o.size_band) === filters.size) &&
@@ -278,7 +359,8 @@ export function getMarketInsights(orgs: OrgSet) {
 
 function monthValue(label: string) {
   const [m, y] = label.split(" ")
-  return Number(y) * 12 + Math.max(0, MONTHS.indexOf(m))
+  const year = Number(y)
+  return Number.isFinite(year) ? year * 12 + Math.max(0, MONTHS.indexOf(m)) : 0
 }
 
 function aiGroup(o: RawOrg): DetailGroup | null {
@@ -323,7 +405,14 @@ function toRow(o: RawOrg, stageIndex: number): PipelineRow {
     timing: timingIdx !== undefined ? question("hr_review_decision_timing").options[timingIdx] : null,
     timingIndex: timingIdx ?? 99,
     reviewAreas: decode(o, "hr_review_areas"),
-    summary: `${o.sub_sector} · ${o.size_band} employees · HQ ${o.hq_country} · Leader based in ${o.based_country}`,
+    summary: [
+      o.sub_sector,
+      o.size_band && `${o.size_band} employees`,
+      o.hq_country && `HQ ${o.hq_country}`,
+      o.based_country && `Leader based in ${o.based_country}`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
     isNew: o.is_new,
     contributed: o.contributed,
     contributedAt: o.contributed_at,

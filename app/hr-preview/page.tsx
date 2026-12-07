@@ -45,6 +45,7 @@ export default async function HrPreviewPage({
       initialQuestion={isQuestionKey(q) ? q! : DEFAULT_QUESTION_KEY}
       initialFilters={filters}
       initialStage={stageFromParam(first(params.stage))}
+      initialMode={first(params.data) === "live" ? "live" : "sample"}
     />
   )
 }

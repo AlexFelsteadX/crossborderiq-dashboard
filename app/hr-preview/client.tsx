@@ -1,16 +1,20 @@
 "use client"
 
 import { useEffect, useMemo, useState, type ComponentType } from "react"
+import useSWR from "swr"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
-import { BarChart3, Info, ListChecks } from "lucide-react"
+import { AlertTriangle, BarChart3, Info, ListChecks, Loader2, ShieldAlert } from "lucide-react"
 import { GlobalNav } from "@/components/global-nav"
 import { GlobalFooter } from "@/components/global-footer"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { createClient } from "@/lib/supabase/client"
 import {
   EMPTY_FILTERS,
+  SAMPLE_ORGS,
   STAGE_PARAMS,
-  TOTAL_ORGS,
   filterOrgs,
+  fromLive,
+  type OrgSet,
   getPipeline,
   getQuestionGroups,
   prioritizingServices,
@@ -33,6 +37,46 @@ export const FILTER_PARAMS: Record<SingleFilterKey, string> = {
 }
 
 const QUESTION_COUNT = getQuestionGroups().reduce((sum, g) => sum + g.questions.length, 0)
+
+export type DataMode = "sample" | "live"
+
+const NO_ORGS: OrgSet = []
+
+const DATA_MODES: { value: DataMode; label: string }[] = [
+  { value: "sample", label: "Sample data" },
+  { value: "live", label: "Live data" },
+]
+
+async function fetchLiveOrgs(): Promise<OrgSet> {
+  const { data, error } = await createClient().rpc("get_hr_preview_data")
+  if (error) throw error
+  return fromLive(data)
+}
+
+function DataSwitch({ mode, onChange }: { mode: DataMode; onChange: (mode: DataMode) => void }) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Data source"
+      className="flex shrink-0 rounded-lg border border-slate-700 bg-brand-navy-2/60 p-1"
+    >
+      {DATA_MODES.map((m) => (
+        <button
+          key={m.value}
+          type="button"
+          role="radio"
+          aria-checked={mode === m.value}
+          onClick={() => onChange(m.value)}
+          className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${FOCUS_RING} ${
+            mode === m.value ? "bg-slate-100 text-brand-navy" : "text-slate-300 hover:text-slate-100"
+          }`}
+        >
+          {m.label}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 function TabButton({ value, icon: Icon, title, description, badge, badgeLabel }: {
   value: HrTab
@@ -64,18 +108,30 @@ function TabButton({ value, icon: Icon, title, description, badge, badgeLabel }:
   )
 }
 
-export function HrPreviewClient({ initialTab, initialQuestion, initialFilters, initialStage }: {
+export function HrPreviewClient({ initialTab, initialQuestion, initialFilters, initialStage, initialMode }: {
   initialTab: HrTab
   initialQuestion: string
   initialFilters: Filters
   initialStage: StageName | null
+  initialMode: DataMode
 }) {
   const [tab, setTab] = useState<HrTab>(initialTab)
   const [questionKey, setQuestionKey] = useState(initialQuestion)
   const [filters, setFilters] = useState<Filters>(initialFilters)
   const [stage, setStage] = useState<StageName | null>(initialStage)
+  const [mode, setMode] = useState<DataMode>(initialMode)
 
-  const orgs = useMemo(() => filterOrgs(filters), [filters])
+  const live = useSWR(mode === "live" ? "hr-preview-live" : null, fetchLiveOrgs, {
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+    shouldRetryOnError: false,
+  })
+  const liveOrgs = live.data ?? NO_ORGS
+  const liveLoading = mode === "live" && live.isLoading
+  const liveFailed = mode === "live" && !live.isLoading && (live.error !== undefined || liveOrgs.length === 0)
+  const source = mode === "live" ? liveOrgs : SAMPLE_ORGS
+
+  const orgs = useMemo(() => filterOrgs(filters, source), [filters, source])
   const exploreOrgs = useMemo(() => prioritizingServices(orgs, filters.services), [orgs, filters.services])
   const pipelineCount = useMemo(() => getPipeline(orgs, { services: filters.services }).length, [orgs, filters.services])
 
@@ -89,8 +145,9 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters, i
       if (value) params.set(param, value)
     }
     if (stage) params.set("stage", STAGE_PARAMS[stage])
+    if (mode === "live") params.set("data", "live")
     window.history.replaceState(null, "", `${window.location.pathname}?${params.toString()}`)
-  }, [tab, questionKey, filters, stage])
+  }, [tab, questionKey, filters, stage, mode])
 
   function setFilter(key: SingleFilterKey, value: string | null) {
     setFilters((prev) => ({ ...prev, [key]: value }))
@@ -124,22 +181,65 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters, i
             </h1>
             <p className="text-xs text-slate-400">Data powered by CBIQ</p>
           </div>
-          <div
-            role="note"
-            className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"
-          >
-            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <p>Sample data. Every organization and figure on this page is invented for this preview.</p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+            {mode === "sample" ? (
+              <div
+                role="note"
+                className="flex flex-1 items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"
+              >
+                <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <p>Sample data. Every organization and figure on this page is invented for this preview.</p>
+              </div>
+            ) : (
+              <div
+                role="note"
+                aria-live="polite"
+                className="flex flex-1 items-start gap-2 rounded-lg border border-rose-500/50 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+              >
+                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <p>
+                  {liveLoading || liveFailed
+                    ? "Live data. Staff only. Do not share or screenshot outside the team."
+                    : `Live data. ${liveOrgs.length} HR leaders so far. Staff only. Do not share or screenshot outside the team.`}
+                </p>
+              </div>
+            )}
+            <DataSwitch mode={mode} onChange={setMode} />
           </div>
         </header>
 
+        {liveLoading ? (
+          <div
+            role="status"
+            className="flex items-center justify-center gap-3 rounded-xl border border-slate-700/60 bg-brand-navy-2/60 px-4 py-16 text-sm text-slate-300"
+          >
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+            Loading live data
+          </div>
+        ) : liveFailed ? (
+          <div
+            role="alert"
+            className="flex flex-col items-center gap-4 rounded-xl border border-slate-700/60 bg-brand-navy-2/60 px-4 py-16 text-center"
+          >
+            <AlertTriangle className="h-6 w-6 text-rose-300" aria-hidden="true" />
+            <p className="text-base font-semibold text-slate-100">Live data could not be loaded.</p>
+            <button
+              type="button"
+              onClick={() => setMode("sample")}
+              className={`rounded-lg bg-[var(--brand-teal)] px-4 py-2 text-sm font-semibold text-brand-navy hover:opacity-90 ${FOCUS_RING}`}
+            >
+              Switch to sample data
+            </button>
+          </div>
+        ) : (
+        <>
         <FilterBar
           filters={filters}
           onServicesChange={setServices}
           onChange={setFilter}
           onClear={clearFilters}
           shown={tab === "pipeline" ? pipelineCount : exploreOrgs.length}
-          total={TOTAL_ORGS}
+          total={source.length}
           stageActive={stage !== null}
         />
 
@@ -186,6 +286,8 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters, i
             />
           </TabsContent>
         </Tabs>
+        </>
+        )}
       </main>
 
       <GlobalFooter />
