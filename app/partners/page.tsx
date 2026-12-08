@@ -60,8 +60,8 @@ export default function PartnersPage() {
                   to access the platform in return for their data rather than a fee.
                 </p>
                 <p>
-                  Partners do not see who contributes. Every organization&apos;s data is anonymous, published only in
-                  aggregate and only where the sample is large enough to protect it. Partnership funds the work. It
+                  Partners never see who contributes. Organizations are never named, and benchmark figures are shown
+                  only when the sample is large enough. Partnership funds the work. It
                   does not buy access to any contributor.
                 </p>
               </div>

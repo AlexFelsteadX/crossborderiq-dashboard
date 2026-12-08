@@ -616,7 +616,7 @@ export default async function HomePage() {
               {[
                 {
                   title: "30-Day Premium Access",
-                  price: "Free",
+                  price: "30 days",
                   description: "Earned by contributing: complete the Global Workforce Deployment Survey, or register for any GME event, for 30 days of full Premium access.",
                   features: [
                     "All 7 intelligence pillars (60+ datasets)",
@@ -669,7 +669,7 @@ export default async function HomePage() {
                     {tier.priceNote && (
                       <span className="text-xs text-primary ml-2">{tier.priceNote}</span>
                     )}
-                    {tier.price !== "Free" && <span className="text-xs text-slate-400">/year</span>}
+                    {tier.price !== "30 days" && <span className="text-xs text-slate-400">/year</span>}
                   </div>
                   <ul className="space-y-2 mb-6 flex-1">
                     {tier.features.map((feature, j) => (

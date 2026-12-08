@@ -9,7 +9,7 @@ export const globalWorkforceIntelligencePlan = {
   features: [
     "Year-on-Year Trends across every metric",
     "Benchmarking filters by Region, Industry and Company size",
-    "Branded PDF export — board-ready benchmarks",
+    "Branded PDF export: board-ready benchmarks",
     "Full Premium Dashboard, continuously updated",
     "Full report library — including members-only reports",
   ],

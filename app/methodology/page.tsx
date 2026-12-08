@@ -68,6 +68,26 @@ export default function MethodologyPage() {
           </div>
         </section>
 
+        <section id="data-use" className="mb-16 scroll-mt-24">
+          <h2 className="text-xl font-semibold text-slate-100 mb-6 text-center">How your data is used</h2>
+          <div className="rounded-2xl border border-primary/20 bg-gradient-to-b from-brand-navy-2 to-brand-navy-3 p-6 shadow-[0_0_30px_-10px_rgb(var(--brand-teal-rgb)_/_0.2)] max-w-3xl mx-auto">
+            <ul className="flex flex-col gap-3">
+              {[
+                "Your answers build the benchmark that you and your peers use.",
+                "Your organization is never named, to other members or to service providers.",
+                "Benchmark figures appear only when at least 10 respondents are behind them.",
+                "Service providers can subscribe to anonymous market intelligence from CBIQ. That subscription funds the research.",
+                "An introduction to a provider only happens if you agree to it.",
+              ].map((point) => (
+                <li key={point} className="flex items-start gap-3 text-sm text-slate-300 leading-relaxed">
+                  <ShieldCheck className="h-4 w-4 text-primary mt-0.5 shrink-0" aria-hidden="true" />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
         {/* Section 2: Who Participates */}
         <section className="mb-16">
           <h2 className="text-xl font-semibold text-slate-100 mb-6 text-center">Who Participates</h2>
