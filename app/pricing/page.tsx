@@ -34,6 +34,21 @@ type CompareRow = {
 
 const FREE_SCORE_SIGNUP_PATH = "/login?mode=signup"
 
+const CARD_BASE =
+  "relative flex flex-col gap-6 rounded-2xl border p-6 lg:p-8 scroll-mt-24 md:row-span-5 md:grid md:grid-rows-subgrid"
+const CARD_SIDE = "border-primary/20 bg-gradient-to-b from-brand-navy-2 to-brand-navy-3"
+const BADGE_SIDE =
+  "inline-flex items-center text-xs font-medium bg-[#1a3344] text-slate-300 px-3 py-1 rounded-full border border-primary/20 whitespace-nowrap"
+const PRICE_ROW = "flex items-baseline gap-2 flex-wrap"
+const PRICE_TEXT = "text-3xl font-bold text-slate-100"
+const PRICE_SLASH = "text-lg text-slate-400"
+const PRICE_SUFFIX = "text-sm text-slate-400"
+const FEATURE_ITEM = "flex items-start gap-3 text-[15px] leading-relaxed"
+const COMPARE_LINK = "inline-flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline"
+const NOTES_ROW = "flex flex-col justify-end gap-2"
+const NOTE_TEXT = "text-xs leading-relaxed text-slate-400 text-pretty"
+const CTA_BUTTON = "w-full h-11"
+
 const COMPARE_ROWS: CompareRow[] = [
   { label: "Your own score and market comparison", shared: true, free: true, access: true, member: true, advisory: true },
   { label: "In-app score starter", shared: true, free: true, access: true, member: true, advisory: true },
@@ -193,88 +208,67 @@ export default function PricingPage() {
       <GlobalNav />
 
       <main className="flex-1 max-w-[1400px] mx-auto px-6 py-12 w-full">
-        <div className="mb-12 text-center">
-          <h1 className="text-4xl font-bold text-slate-100 mb-4">Pricing</h1>
-          <p className="text-lg text-slate-300">Access intelligence tailored to your role.</p>
+        <div className={`text-center ${view === "corporate" ? "mb-16" : "mb-12"}`}>
+          <h1 className="text-4xl font-bold text-slate-100 mb-4 text-balance">Pricing</h1>
+          <p className="text-lg text-slate-300 text-pretty">
+            {view === "corporate"
+              ? "Benchmark your Global Mobility program against the market."
+              : "Membership for service providers."}
+          </p>
         </div>
 
         {/* Corporate Access Section */}
         {view === "corporate" && (
           <div id="corporate-access" className="mb-20 scroll-mt-24">
-            <div className="text-center mb-3">
-              <h2 className="text-2xl font-semibold text-slate-100 mb-3">Corporate Access</h2>
-              <p className="text-slate-300">Choose the level of intelligence access that best suits your organization.</p>
-            </div>
-
-            {/* Value Anchor - prominent at top of corporate plans */}
-            <div className="max-w-3xl mx-auto mb-12">
-              <div className="rounded-2xl border border-primary/40 bg-gradient-to-b from-[#10384a] to-[#0c2230] p-8 text-center shadow-[0_0_60px_-10px_rgb(var(--brand-teal-rgb)_/_0.45)]">
-                <p className="text-2xl sm:text-3xl font-bold text-slate-100 mb-4">Strategic intelligence, made accessible</p>
-                <p className="text-sm text-slate-300">CBIQ Membership puts executive-grade strategic workforce intelligence within reach of every Global Mobility team, not just the largest enterprises.</p>
-              </div>
-            </div>
-
-            <div className="max-w-6xl mx-auto mb-10">
-              <div className="flex flex-col gap-4 rounded-2xl border border-primary/20 bg-brand-navy-2/60 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
-                <div>
-                  <p className="text-base font-semibold text-slate-100">{"See your program's score. Free, forever."}</p>
-                  <p className="mt-1 text-sm text-slate-300">
-                    Answer 8 questions and get your Mobility Maturity Index against the whole market in about 2 minutes.
-                  </p>
-                </div>
-                <Button asChild variant="outline" className="shrink-0 border-primary/40 text-slate-100 hover:bg-primary/10">
-                  <Link href={user ? "/premium-dashboard" : FREE_SCORE_SIGNUP_PATH}>Get my free score</Link>
-                </Button>
-              </div>
-            </div>
-
-            {/* On phones the highlighted membership card renders first (order-1); md+ restores source order. */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-8 items-stretch max-w-6xl mx-auto">
+            {/* md+: each card is a 5-row subgrid (header, price, features, notes, CTAs) so every row lines up across cards.
+                On phones the highlighted membership card renders first (order-1); md+ restores source order. */}
+            <div className="grid grid-cols-1 gap-8 md:grid-cols-3 md:gap-x-6 md:gap-y-0 lg:gap-x-8 max-w-[1180px] mx-auto">
               {/* Card 1: 30-Day Premium Access, earned via the survey or a GME event */}
-              <div id="free-access" className="order-2 md:order-none flex flex-col rounded-2xl border border-primary/20 bg-gradient-to-b from-brand-navy-2 to-brand-navy-3 p-6 relative shadow-[0_0_40px_-12px_rgb(var(--brand-teal-rgb)_/_0.2)] scroll-mt-24">
+              <div id="free-access" className={`order-2 md:order-none ${CARD_BASE} ${CARD_SIDE}`}>
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                  <span className="inline-flex items-center text-xs font-medium bg-[#1a3344] text-slate-300 px-3 py-1 rounded-full border border-primary/20 whitespace-nowrap">
-                    Contributor Reward
-                  </span>
+                  <span className={BADGE_SIDE}>Contributor Reward</span>
                 </div>
-                <div className="mb-6 pt-3">
-                  <h3 className="text-lg font-medium text-slate-100 mb-1">30-Day Premium Access</h3>
-                  <p className="text-xs text-slate-400 mb-4 text-pretty">
+                <div className="pt-3">
+                  <h3 className="text-xl font-semibold text-slate-100 mb-2">30-Day Premium Access</h3>
+                  <p className="text-sm leading-relaxed text-slate-400 text-pretty">
                     Complete the Global Workforce Deployment survey, or register for any GME event, and get the full
                     Premium dashboard free for 30 days.
                   </p>
-                  <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-3xl font-bold text-slate-100">FREE</span>
-                    <span className="text-sm text-slate-400">{"earned by contributing"}</span>
-                  </div>
                 </div>
-                <ul className="space-y-3 mb-6">
-                  {[
-                    "Everything in Global Workforce Intelligence, for 30 days",
-                    "Survey access renews once every 12 months; every GME event earns a fresh 30 days",
-                    "When it ends, you keep your score and market view",
-                  ].map((feature) => (
-                    <li key={feature} className="flex items-start gap-2 text-sm text-slate-300">
-                      <Check className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
-                <a
-                  href="#whats-the-difference"
-                  onClick={() => setCompareOpen(true)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline mb-6"
-                >
-                  See full comparison
-                  <ArrowDown className="h-3 w-3" />
-                </a>
-                <div className="mt-auto flex flex-col gap-3">
-                  <Button className="w-full bg-primary hover:bg-primary/90" asChild>
+                <div className={PRICE_ROW}>
+                  <span className={PRICE_TEXT}>FREE</span>
+                  <span className={PRICE_SUFFIX}>{"earned by contributing"}</span>
+                </div>
+                <div className="flex flex-col gap-5">
+                  <ul className="flex flex-col gap-3">
+                    {[
+                      "Everything in Global Workforce Intelligence, for 30 days",
+                      "Survey access renews once every 12 months; every GME event earns a fresh 30 days",
+                      "When it ends, you keep your score and market view",
+                    ].map((feature) => (
+                      <li key={feature} className={`${FEATURE_ITEM} text-slate-300`}>
+                        <Check className="h-4 w-4 text-primary shrink-0 mt-1" aria-hidden="true" />
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <a
+                    href="#whats-the-difference"
+                    onClick={() => setCompareOpen(true)}
+                    className={COMPARE_LINK}
+                  >
+                    See full comparison
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                </div>
+                <div aria-hidden="true" className="hidden md:block" />
+                <div className="flex flex-col justify-end gap-3">
+                  <Button className={`${CTA_BUTTON} bg-primary hover:bg-primary/90`} asChild>
                     <Link href="/survey">Contribute to the survey</Link>
                   </Button>
                   <Button
                     variant="outline"
-                    className="w-full border-primary/40 bg-transparent text-slate-100 hover:bg-primary/10 hover:text-slate-100"
+                    className={`${CTA_BUTTON} border-primary/40 bg-transparent text-slate-100 hover:bg-primary/10 hover:text-slate-100`}
                     asChild
                   >
                     <a href={GME_EVENTS_URL} target="_blank" rel="noopener noreferrer">
@@ -287,62 +281,73 @@ export default function PricingPage() {
               {/* Card 2: Global Workforce Intelligence, highlighted */}
               <div
                 id="global-workforce-intelligence"
-                className="order-1 md:order-none flex flex-col rounded-2xl border-2 border-primary bg-gradient-to-b from-[#13455a] to-[#0c2433] p-6 pt-8 relative shadow-[0_0_80px_-8px_rgb(var(--brand-teal-rgb)_/_0.6)] scroll-mt-24 overflow-hidden lg:scale-[1.04] lg:-my-2 z-10"
+                className={`order-1 md:order-none ${CARD_BASE} border-primary/70 bg-gradient-to-b from-[#123f52] to-[#0c2433]`}
               >
-                {/* Teal ribbon across the top */}
-                <div className="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-primary/40 via-primary to-primary/40" />
-
-                <div className="absolute top-4 left-1/2 -translate-x-1/2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-primary text-primary-foreground px-4 py-1.5 rounded-full shadow-lg whitespace-nowrap">
-                    <Star className="h-3.5 w-3.5 fill-current" />
+                <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-primary text-primary-foreground px-3 py-1 rounded-full border border-primary whitespace-nowrap">
+                    <Star className="h-3 w-3 fill-current" aria-hidden="true" />
                     Most Popular
                   </span>
                 </div>
 
-                <div className="mb-6 pt-8">
-                  <h3 className="text-xl font-semibold text-slate-100 mb-1">{globalWorkforceIntelligencePlan.name}</h3>
-                  <p className="text-xs text-slate-300 mb-5">{globalWorkforceIntelligencePlan.description}</p>
-
-                  <div className="bg-brand-navy/50 rounded-lg p-4 border border-primary/30">
-                    <div className="flex items-baseline gap-2 flex-wrap">
-                      <span className="text-4xl font-bold text-slate-100">£995</span>
-                      <span className="text-lg text-slate-400">/</span>
-                      <span className="text-4xl font-bold text-slate-100">$1,295</span>
-                      <span className="text-sm text-slate-400">per person per year</span>
-                    </div>
-                  </div>
+                <div className="pt-3">
+                  <h3 className="text-xl font-semibold text-slate-100 mb-2">{globalWorkforceIntelligencePlan.name}</h3>
+                  <p className="text-sm leading-relaxed text-slate-300 text-pretty">
+                    {globalWorkforceIntelligencePlan.description}
+                  </p>
                 </div>
 
-                <ul className="space-y-3 mb-6">
-                  {[
-                    "Everything in 30-Day Premium Access, permanent",
-                    "New data waves and members-only reports all year: live, not frozen",
-                    "Custom benchmarking requests: bespoke peer cuts on demand",
-                    "Annual analyst benchmarking briefing: a yearly 1:1 on your segment",
-                    "Branded PDF exports: board-ready benchmarks",
-                  ].map((feature) => (
-                    <li key={feature} className="flex items-start gap-2 text-sm text-slate-100">
-                      <Check className="h-4 w-4 text-primary shrink-0 mt-0.5" />
-                      <span>{feature}</span>
-                    </li>
-                  ))}
-                </ul>
+                <div className={PRICE_ROW}>
+                  <span className={PRICE_TEXT}>£995</span>
+                  <span className={PRICE_SLASH}>/</span>
+                  <span className={PRICE_TEXT}>$1,295</span>
+                  <span className={PRICE_SUFFIX}>per person per year</span>
+                </div>
 
-                <a
-                  href="#whats-the-difference"
-                  onClick={() => setCompareOpen(true)}
-                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline mb-6"
-                >
-                  See full comparison
-                  <ArrowDown className="h-3 w-3" />
-                </a>
+                <div className="flex flex-col gap-5">
+                  <ul className="flex flex-col gap-3">
+                    {[
+                      "Everything in 30-Day Premium Access, permanent",
+                      "New data waves and members-only reports all year: live, not frozen",
+                      "Custom benchmarking requests: bespoke peer cuts on demand",
+                      "Annual analyst benchmarking briefing: a yearly 1:1 on your segment",
+                      "Branded PDF exports: board-ready benchmarks",
+                    ].map((feature) => (
+                      <li key={feature} className={`${FEATURE_ITEM} text-slate-100`}>
+                        <Check className="h-4 w-4 text-primary shrink-0 mt-1" aria-hidden="true" />
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <a
+                    href="#whats-the-difference"
+                    onClick={() => setCompareOpen(true)}
+                    className={COMPARE_LINK}
+                  >
+                    See full comparison
+                    <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                </div>
 
-                <div className="mt-auto">
+                <div className={NOTES_ROW}>
+                  <p className={NOTE_TEXT}>
+                    Current pricing will increase as additional intelligence datasets, benchmarking studies and
+                    premium reports are released.
+                  </p>
+                  {actionError && loadingPlan !== "premium" && (
+                    <p role="alert" className="flex items-center gap-1.5 text-xs leading-relaxed text-red-400">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {actionError}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-col justify-end">
                   {(() => {
                     const cta = getCtaState("premium")
                     return (
                       <Button
-                        className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-semibold py-6 text-base shadow-[0_0_24px_-4px_rgb(var(--brand-teal-rgb)_/_0.7)]"
+                        className={`${CTA_BUTTON} bg-primary hover:bg-primary/90 text-primary-foreground font-semibold`}
                         onClick={() => handlePrimaryCta("premium")}
                         disabled={authLoading || loadingPlan === "premium" || cta.action === "current"}
                       >
@@ -357,41 +362,27 @@ export default function PricingPage() {
                       </Button>
                     )
                   })()}
-
-                  {actionError && loadingPlan !== "premium" && (
-                    <p className="flex items-center justify-center gap-1.5 text-xs text-red-400 mt-3">
-                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                      {actionError}
-                    </p>
-                  )}
-
-                  <p className="text-xs text-center text-slate-400 mt-4 italic leading-relaxed">
-                    Current pricing will increase as additional intelligence datasets, benchmarking studies and
-                    premium reports are released.
-                  </p>
                 </div>
               </div>
 
               {/* Card 3: CBIQ Advisory, contact-only */}
-              <div id="cbiq-advisory" className="order-3 md:order-none flex flex-col rounded-2xl border border-primary/20 bg-gradient-to-b from-brand-navy-2 to-brand-navy-3 p-6 relative shadow-[0_0_40px_-12px_rgb(var(--brand-teal-rgb)_/_0.2)] scroll-mt-24">
+              <div id="cbiq-advisory" className={`order-3 md:order-none ${CARD_BASE} ${CARD_SIDE}`}>
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                  <span className="inline-flex items-center text-xs font-medium bg-[#1a3344] text-slate-300 px-3 py-1 rounded-full border border-primary/20 whitespace-nowrap">
-                    Limited availability
-                  </span>
+                  <span className={BADGE_SIDE}>Limited availability</span>
                 </div>
-                <div className="mb-6 pt-3">
-                  <h3 className="text-lg font-medium text-slate-100 mb-1">CBIQ Advisory</h3>
-                  <p className="text-xs text-slate-400 mb-4 text-pretty">
+                <div className="pt-3">
+                  <h3 className="text-xl font-semibold text-slate-100 mb-2">CBIQ Advisory</h3>
+                  <p className="text-sm leading-relaxed text-slate-400 text-pretty">
                     {"Premium gives you the benchmark. Advisory gives you a dedicated analyst who knows your program's place in it."}
                   </p>
-                  <div className="flex items-baseline gap-2 flex-wrap">
-                    <span className="text-3xl font-bold text-slate-100">£5,000</span>
-                    <span className="text-lg text-slate-400">/</span>
-                    <span className="text-3xl font-bold text-slate-100">$6,500</span>
-                    <span className="text-sm text-slate-400">per year</span>
-                  </div>
                 </div>
-                <ul className="space-y-3 mb-6">
+                <div className={PRICE_ROW}>
+                  <span className={PRICE_TEXT}>£5,000</span>
+                  <span className={PRICE_SLASH}>/</span>
+                  <span className={PRICE_TEXT}>$6,500</span>
+                  <span className={PRICE_SUFFIX}>per year</span>
+                </div>
+                <ul className="flex flex-col gap-3">
                   {[
                     "Everything in Global Workforce Intelligence, for up to 5 team seats",
                     "A dedicated, named CBIQ analyst across the year",
@@ -400,21 +391,37 @@ export default function PricingPage() {
                     "Your annual benchmark briefing - a written, board-ready report of your segment's signature findings, every figure stated with its base",
                     "Analyst access between sessions - benchmark-interpretation questions answered within two business days",
                   ].map((feature) => (
-                    <li key={feature} className="flex items-start gap-2 text-sm text-slate-300">
-                      <Check className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+                    <li key={feature} className={`${FEATURE_ITEM} text-slate-300`}>
+                      <Check className="h-4 w-4 text-primary shrink-0 mt-1" aria-hidden="true" />
                       <span>{feature}</span>
                     </li>
                   ))}
                 </ul>
-                <p className="text-xs font-medium text-primary mb-2">Limited to 10 organizations.</p>
-                <p className="text-xs text-slate-500 mb-6 text-pretty">
-                  {"Benchmark interpretation only - not implementation consulting or vendor selection. Billed annually."}
-                </p>
-                <div className="mt-auto">
-                  <Button className="w-full bg-primary hover:bg-primary/90" asChild>
+                <div className={NOTES_ROW}>
+                  <p className={`${NOTE_TEXT} font-medium text-slate-300`}>Limited to 10 organizations.</p>
+                  <p className={NOTE_TEXT}>
+                    {"Benchmark interpretation only - not implementation consulting or vendor selection. Billed annually."}
+                  </p>
+                </div>
+                <div className="flex flex-col justify-end">
+                  <Button className={`${CTA_BUTTON} bg-primary hover:bg-primary/90`} asChild>
                     <a href="mailto:crossborderiq@gemevents.co?subject=CBIQ%20Advisory">Talk to us</a>
                   </Button>
                 </div>
+              </div>
+            </div>
+
+            <div className="max-w-[1180px] mx-auto mt-14">
+              <div className="flex flex-col gap-4 rounded-2xl border border-primary/20 bg-brand-navy-2/60 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-base font-semibold text-slate-100">{"See your program's score. Free, forever."}</p>
+                  <p className="mt-1 text-sm text-slate-300">
+                    Answer 8 questions and get your Mobility Maturity Index against the whole market in about 2 minutes.
+                  </p>
+                </div>
+                <Button asChild variant="outline" className="shrink-0 border-primary/40 text-slate-100 hover:bg-primary/10">
+                  <Link href={user ? "/premium-dashboard" : FREE_SCORE_SIGNUP_PATH}>Get my free score</Link>
+                </Button>
               </div>
             </div>
 
