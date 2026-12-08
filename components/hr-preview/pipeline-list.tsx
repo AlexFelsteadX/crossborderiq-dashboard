@@ -13,9 +13,24 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
-import type { DetailGroup, PipelineRow } from "@/lib/hr-vendor-data"
+import type { DetailGroup, NotReviewingRow, PipelineRow } from "@/lib/hr-vendor-data"
 import { cn } from "@/lib/utils"
-import { CARD_CLASS, CARD_HOVER_SHADOW, CARD_OPEN_SHADOW, Chip, FOCUS_RING, STAGE_STRIP, StagePill } from "./ui"
+import {
+  CARD_CLASS,
+  CARD_HOVER_SHADOW,
+  CARD_OPEN_SHADOW,
+  Chip,
+  FOCUS_RING,
+  NOT_REVIEWING_STRIP,
+  STAGE_STRIP,
+  StagePill,
+} from "./ui"
+
+type CardRow = PipelineRow | NotReviewingRow
+
+function isPipelineRow(row: CardRow): row is PipelineRow {
+  return "stage" in row
+}
 
 const SINGLE_VALUE_GROUPS = new Set(["Budget direction", "Scope of role"])
 
@@ -76,13 +91,40 @@ function WorkshopButton() {
   )
 }
 
+function IntroductionButton() {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button type="button" size="sm" className="w-full text-xs sm:w-auto">
+          Request an introduction
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-w-sm border-slate-600 bg-brand-navy-2 text-slate-100">
+        <DialogHeader>
+          <DialogTitle className="text-slate-50">Request an introduction</DialogTitle>
+          <DialogDescription className="leading-relaxed text-slate-300">
+            Introductions are available to members. This leader has not said they are reviewing providers, so our team
+            makes the approach on your behalf. The organization stays anonymous until it accepts.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button type="button">Close</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function PipelineCard({ row, highlight, open, onToggle }: {
-  row: PipelineRow
+  row: CardRow
   highlight: Set<string>
   open: boolean
   onToggle: () => void
 }) {
   const panelId = useId()
+  const pipeline = isPipelineRow(row)
 
   return (
     <li
@@ -94,7 +136,10 @@ function PipelineCard({ row, highlight, open, onToggle }: {
           : `${CARD_HOVER_SHADOW} hover:-translate-y-0.5 motion-reduce:hover:translate-y-0`,
       )}
     >
-      <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${STAGE_STRIP[row.stage]}`} />
+      <span
+        aria-hidden="true"
+        className={`absolute inset-y-0 left-0 w-1 ${pipeline ? STAGE_STRIP[row.stage] : NOT_REVIEWING_STRIP}`}
+      />
       {/* The whole collapsed card is a mouse/touch target; the button below provides keyboard and screen reader access. */}
       <div
         onClick={open ? undefined : onToggle}
@@ -104,17 +149,32 @@ function PipelineCard({ row, highlight, open, onToggle }: {
       >
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <StagePill stage={row.stage} />
-            {row.timing && (
-              <span className="text-xs font-medium text-slate-200">{`Decision: ${row.timing}`}</span>
+            {pipeline ? (
+              <>
+                <StagePill stage={row.stage} />
+                {row.timing && (
+                  <span className="text-xs font-medium text-slate-200">{`Decision: ${row.timing}`}</span>
+                )}
+              </>
+            ) : (
+              <>
+                <span className="inline-flex shrink-0 items-center rounded-full border border-indigo-300/40 bg-indigo-300/10 px-2.5 py-0.5 text-xs font-semibold text-indigo-100">
+                  No review planned
+                </span>
+                {row.budget && (
+                  <span className="inline-flex shrink-0 items-center rounded-full border border-slate-600 bg-slate-700/30 px-2.5 py-0.5 text-xs font-medium text-slate-200">
+                    {`Budget: ${row.budget}`}
+                  </span>
+                )}
+              </>
             )}
             {row.isNew && (
               <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-xs font-semibold text-amber-200">New</span>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-0.5 text-xs font-medium text-slate-400">Reviewing:</span>
-            {row.reviewAreas.map((a) => (
+            <span className="mr-0.5 text-xs font-medium text-slate-400">{pipeline ? "Reviewing:" : "Priorities:"}</span>
+            {(pipeline ? row.reviewAreas : row.priorities).map((a) => (
               <Chip key={a} highlight={highlight.has(a)}>
                 {a}
               </Chip>
@@ -174,7 +234,7 @@ function PipelineCard({ row, highlight, open, onToggle }: {
               <p className="text-[11px] leading-relaxed text-slate-500 text-pretty">
                 {`Contributed ${row.contributed} via ${row.contributedAt} · Ref ${row.id}`}
               </p>
-              <WorkshopButton />
+              {pipeline ? <WorkshopButton /> : <IntroductionButton />}
             </div>
           </div>
         </div>
@@ -184,7 +244,7 @@ function PipelineCard({ row, highlight, open, onToggle }: {
 }
 
 export function PipelineList({ rows, highlight, label }: {
-  rows: PipelineRow[]
+  rows: CardRow[]
   highlight: string[]
   label: string
 }) {

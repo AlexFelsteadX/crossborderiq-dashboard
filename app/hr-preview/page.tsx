@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 }
 
 const STAFF_DOMAIN = "@gemevents.co"
-const TABS: HrTab[] = ["pipeline", "explore"]
+const TABS: HrTab[] = ["pipeline", "not-reviewing", "explore"]
 
 function first(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value
