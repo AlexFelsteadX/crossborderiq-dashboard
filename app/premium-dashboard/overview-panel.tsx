@@ -113,7 +113,7 @@ function WeeklyQuestion({
     >
       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-brand-teal" />
       <p id="overview-week-label" className={cn(TEXT_SM, MUTED)}>
-        {"This week's question"}
+        {"This week's peer question"}
       </p>
       {!live ? (
         <p className={cn(TEXT_SM, BODY, "mt-2")}>
@@ -129,6 +129,9 @@ function WeeklyQuestion({
       ) : (
         <>
           <h3 className={cn("text-base font-semibold leading-snug", BODY, "mt-1 text-pretty")}>{live.question}</h3>
+          {!live.results && !live.my_answer && (
+            <p className={cn(TEXT_SM, MUTED, "mt-1")}>Answer to see how other leaders responded.</p>
+          )}
           <div className="mt-3">
             {live.results ? (
               <>

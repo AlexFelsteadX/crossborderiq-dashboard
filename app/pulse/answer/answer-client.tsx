@@ -69,7 +69,7 @@ function AnswerSummary({ result, email }: { result: AnswerResult; email: string 
 
   return (
     <PulseCard>
-      <p className="text-xs font-semibold uppercase tracking-wider text-brand-teal">{"This week's question"}</p>
+      <p className="text-xs font-semibold uppercase tracking-wider text-brand-teal">{"This week's peer question"}</p>
       <h1 className="mt-2 text-xl font-semibold leading-snug text-slate-50 text-balance md:text-2xl">{result.question}</h1>
       <p className="mt-4 text-sm text-slate-300">
         You answered: <span className="font-semibold text-slate-50">{result.my_answer}</span>
