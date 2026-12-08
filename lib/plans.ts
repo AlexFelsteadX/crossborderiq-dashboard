@@ -11,6 +11,6 @@ export const globalWorkforceIntelligencePlan = {
     "Benchmarking filters by Region, Industry and Company size",
     "Branded PDF export: board-ready benchmarks",
     "Full Premium Dashboard, continuously updated",
-    "Full report library — including members-only reports",
+    "Full report library, including members-only reports",
   ],
 } as const

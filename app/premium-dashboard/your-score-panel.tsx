@@ -317,7 +317,7 @@ function HeroCard({
           )}
           {justScored && (
             <p className="text-sm text-slate-300" role="status">
-              {"You’re on the benchmark. Your answers are aggregated and never identified."}
+              {"You’re on the benchmark. Your answers are anonymized, and your organization is never named."}
             </p>
           )}
         </div>

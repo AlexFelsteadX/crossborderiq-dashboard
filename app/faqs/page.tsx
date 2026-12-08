@@ -18,7 +18,7 @@ const faqs = [
   },
   {
     question: "Where does the data come from?",
-    answer: "CBIQ intelligence is built from three primary sources:\n\n• HR, Mobility, Talent and Workforce leaders registering for and attending Global Mobility Executive (GME) industry events\n• The annual Global Workforce Deployment Survey™\n• Ongoing intelligence surveys completed by CBIQ members throughout the year\n\nAll reporting is anonymized and presented in aggregate form.",
+    answer: "CBIQ intelligence is built from three primary sources:\n\n• HR, Mobility, Talent and Workforce leaders registering for and attending Global Mobility Executive (GME) industry events\n• The annual Global Workforce Deployment Survey™\n• Ongoing intelligence surveys completed by CBIQ members throughout the year\n\nAll reporting is anonymized, and no organization is ever named.",
   },
   {
     question: "How many organizations participate?",
@@ -74,11 +74,11 @@ const faqs = [
   },
   {
     question: "Can anyone see my organization's data?",
-    answer: "No.\n\nCBIQ only reports anonymized and aggregated benchmark findings.\n\nIndividual organizations and respondents are never identified in reports, dashboards or intelligence products.",
+    answer: "No.\n\nCBIQ only reports anonymized findings, and benchmark figures are shown only for groups of 10 or more respondents.\n\nIndividual organizations and respondents are never identified in reports, dashboards or intelligence products.",
   },
   {
     question: "How is participant confidentiality protected?",
-    answer: "All responses are anonymized before analysis.\n\nCBIQ does not sell, share or disclose individual participant data.\n\nOnly aggregated benchmark results are published.",
+    answer: "All responses are anonymized before analysis.\n\nCBIQ does not sell, share or disclose individual participant data.\n\nBenchmark results are published only for groups of 10 or more respondents, and no organization is ever named.",
   },
   {
     question: "How do I get access?",

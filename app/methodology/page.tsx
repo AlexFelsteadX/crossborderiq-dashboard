@@ -123,7 +123,7 @@ export default function MethodologyPage() {
           <div className="flex flex-wrap justify-center gap-3">
             {[
               { icon: Lock, label: "Anonymous participation" },
-              { icon: BarChart3, label: "Aggregated reporting only" },
+              { icon: BarChart3, label: "Anonymous reporting" },
               { icon: ShieldCheck, label: "No company-specific disclosure" },
               { icon: UserCheck, label: "Executive-level respondent community" },
               { icon: RefreshCw, label: "Continuous intelligence updates" },

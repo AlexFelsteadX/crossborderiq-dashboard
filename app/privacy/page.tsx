@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 const content = `# CBIQ — Privacy Policy
 
-**Last updated: 8 June 2026**
+**Last updated: December 8, 2026**
 
 ## 1. Who we are
 
@@ -46,7 +46,7 @@ Where UK or EU data protection law applies, we rely on: **performance of a contr
 
 ## 6. Aggregation and anonymization
 
-A core principle of CBIQ is that contributed data is turned into **aggregated, anonymized** intelligence. We do not publish or disclose individual responses, named participants, or organization-level responses in a way that identifies a specific person or company. Benchmarks and vendor intelligence are presented only in aggregate. Where sample sizes are too small to protect confidentiality, we suppress the data rather than display it.
+A core principle of CBIQ is that contributed data is turned into **aggregated, anonymized** intelligence. We do not publish or disclose individual responses, named participants, or organization-level responses in a way that identifies a specific person or company. Benchmarks and vendor intelligence are anonymous. No organization is named, and benchmark figures are shown only for groups of 10 or more respondents. Where sample sizes are too small to protect confidentiality, we suppress the data rather than display it.
 
 ## 7. How we share your information
 
