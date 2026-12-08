@@ -40,7 +40,13 @@ function DetailBlock({ group, layout = "chips" }: { group: DetailGroup; layout?:
     <div className="flex min-w-0 flex-col gap-1.5">
       <h4 className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{group.title}</h4>
       {group.heading && <p className="text-xs font-medium text-slate-200">{group.heading}</p>}
-      {single ? (
+      {group.sections?.map((section) => (
+        <div key={section.heading} className="flex flex-col gap-1.5">
+          <p className="text-xs text-slate-300">{section.heading}</p>
+          <ChipList items={section.items} />
+        </div>
+      ))}
+      {group.items.length === 0 ? null : single ? (
         <p className="text-xs leading-relaxed text-slate-300 text-pretty">{group.items.join(", ")}</p>
       ) : layout === "list" ? (
         <ul className="flex list-disc flex-col gap-1 pl-4 marker:text-slate-600">
@@ -51,18 +57,24 @@ function DetailBlock({ group, layout = "chips" }: { group: DetailGroup; layout?:
           ))}
         </ul>
       ) : (
-        <ul className="flex flex-wrap gap-1.5">
-          {group.items.map((item) => (
-            <li
-              key={item}
-              className="rounded-full border border-slate-600/60 bg-slate-700/30 px-2 py-0.5 text-[11px] text-slate-300"
-            >
-              {item}
-            </li>
-          ))}
-        </ul>
+        <ChipList items={group.items} />
       )}
     </div>
+  )
+}
+
+function ChipList({ items }: { items: string[] }) {
+  return (
+    <ul className="flex flex-wrap gap-1.5">
+      {items.map((item) => (
+        <li
+          key={item}
+          className="rounded-full border border-slate-600/60 bg-slate-700/30 px-2 py-0.5 text-[11px] text-slate-300"
+        >
+          {item}
+        </li>
+      ))}
+    </ul>
   )
 }
 
