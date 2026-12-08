@@ -63,7 +63,9 @@ export type StageName = "Review underway" | "Review planned" | "Being considered
 
 export type PipelineSort = "stage" | "timing" | "newest"
 
-export type DetailGroup = { title: string; heading?: string; items: string[] }
+export type DetailSection = { heading: string; items: string[] }
+
+export type DetailGroup = { title: string; heading?: string; items: string[]; sections?: DetailSection[] }
 
 export type PipelineRow = {
   id: string
@@ -122,8 +124,6 @@ const REGION_ORDER = [
   "Latin America",
   "Asia-Pacific (APAC)",
 ]
-const AI_HEADINGS = ["Currently using AI in", "Testing AI in", "Planning to use AI in"]
-const NOT_USING_AI = "Not currently using or exploring AI"
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 function pct(count: number, base: number) {
@@ -363,13 +363,22 @@ function monthValue(label: string) {
   return Number.isFinite(year) ? year * 12 + Math.max(0, MONTHS.indexOf(m)) : 0
 }
 
+// New responses split AI areas into in use and testing or planning. Older responses
+// only have the combined hr_ai_use_areas answer, so it is shown with the combined wording.
 function aiGroup(o: RawOrg): DetailGroup | null {
-  const stageIdx = o.answers.hr_ai_stage?.[0]
-  if (stageIdx === undefined) return null
-  if (stageIdx === 3) return { title: "AI", items: [NOT_USING_AI] }
-  const areas = decode(o, "hr_ai_use_areas")
-  if (areas.length === 0) return { title: "AI", items: decode(o, "hr_ai_stage") }
-  return { title: "AI", heading: AI_HEADINGS[stageIdx], items: areas }
+  const stage = decode(o, "hr_ai_stage")[0]
+  const inUse = decode(o, "hr_ai_areas_in_use")
+  const planned = decode(o, "hr_ai_areas_planned")
+  const sections: DetailSection[] = []
+  if (inUse.length > 0 || planned.length > 0) {
+    if (inUse.length > 0) sections.push({ heading: "Using AI in:", items: inUse })
+    if (planned.length > 0) sections.push({ heading: "Testing or planning AI in:", items: planned })
+  } else {
+    const combined = decode(o, "hr_ai_use_areas")
+    if (combined.length > 0) sections.push({ heading: "Using, testing or planning AI in:", items: combined })
+  }
+  if (!stage && sections.length === 0) return null
+  return { title: "AI", heading: stage ? `Stage: ${stage}` : undefined, items: [], sections }
 }
 
 function toRow(o: RawOrg, stageIndex: number): PipelineRow {
@@ -384,7 +393,7 @@ function toRow(o: RawOrg, stageIndex: number): PipelineRow {
     ...(ai ? [ai] : []),
     { title: "Budget direction", items: decode(o, "hr_investment_direction") },
     { title: "Scope of role", items: decode(o, "hr_remit_scope") },
-  ].filter((g) => g.items.length > 0)
+  ].filter((g) => g.items.length > 0 || g.heading || (g.sections?.length ?? 0) > 0)
 
   const specialistLabel = decode(o, "hr_specialist_area")[0]
   const specialistArea = data.areas.find((a) => a.label === specialistLabel)
