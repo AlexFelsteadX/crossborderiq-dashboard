@@ -256,7 +256,7 @@ export default function SurveyPage() {
               </Button>
 
               <p className="text-xs text-slate-500 text-center text-pretty">
-                Your responses are anonymized and aggregated, and never shared with vendors.
+                Your responses are anonymized, and your organization is never named to anyone, including service providers.
               </p>
             </div>
           )}
