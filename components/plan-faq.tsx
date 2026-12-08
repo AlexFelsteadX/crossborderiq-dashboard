@@ -29,7 +29,7 @@ export const PRICING_FAQS = [
   {
     question: "Is my data identifiable?",
     answer:
-      "Never. Results are only ever shown in aggregate, and no figure is shown for any group of fewer than 10 respondents.",
+      "Your organization is never named, to other members or to service providers. Benchmark figures are shown only for groups of 10 or more respondents.",
   },
 ]
 

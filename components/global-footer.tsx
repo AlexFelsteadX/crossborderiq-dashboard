@@ -52,7 +52,7 @@ export function GlobalFooter({ hidePartnersLink = false }: { hidePartnersLink?: 
               className="h-[52px] w-auto opacity-70"
             />
           </div>
-          <span>Aggregated intelligence only. No individual respondent data is sold or shared.</span>
+          <span>Anonymous intelligence. No organization is ever named, and no contact details are shared.</span>
         </div>
       </div>
     </footer>
