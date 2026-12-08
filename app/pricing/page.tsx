@@ -51,19 +51,22 @@ const CTA_BUTTON = "w-full h-11"
 
 const COMPARE_ROWS: CompareRow[] = [
   { label: "Your own score and market comparison", shared: true, free: true, access: true, member: true, advisory: true },
+  { label: "This week's peer question: answer and see how other leaders responded", shared: true, free: true, access: true, member: true, advisory: true },
+  { label: "Ask CBIQ", shared: true, free: "Weekly allowance", access: "Every day", member: "Every day", advisory: "Every day" },
   { label: "In-app score starter", shared: true, free: true, access: true, member: true, advisory: true },
-  { label: "Answering community questions", shared: true, free: true, access: true, member: true, advisory: true },
   { label: "Sharing your MMI badge", shared: true, free: true, access: true, member: true, advisory: true },
+  { label: "Ask your peers: post your own question", shared: true, free: false, access: true, member: true, advisory: true },
+  { label: "Your score against your peer group", shared: true, free: false, access: true, member: true, advisory: true },
+  { label: "Your Gaps, Explained, with a gap brief PDF", shared: true, free: false, access: true, member: true, advisory: true },
   { label: "All 7 intelligence pillars (60+ question-level datasets)", shared: true, free: false, access: true, member: true, advisory: true },
   { label: "Year-on-Year trends across every metric", shared: true, free: false, access: true, member: true, advisory: true },
   { label: "Benchmarking filters (region, industry, company size, assignee population)", shared: true, free: false, access: true, member: true, advisory: true },
   { label: "Full Premium dashboard", shared: true, free: false, access: true, member: true, advisory: true },
   { label: "Full report library", shared: true, free: false, access: true, member: true, advisory: true },
   { label: "Your score and market view, kept after access ends", shared: true, free: false, access: true, member: true, advisory: true },
-  { label: "New data waves and members-only reports all year", free: false, access: false, member: true, advisory: true },
-  { label: "Custom benchmarking requests", free: false, access: false, member: true, advisory: true },
+  { label: "New data and members-only reports as they are released", free: false, access: false, member: true, advisory: true },
+  { label: "Custom analysis requests", free: false, access: false, member: true, advisory: true },
   { label: "Annual analyst benchmarking briefing", free: false, access: false, member: true, advisory: true },
-  { label: "Branded PDF exports", free: false, access: false, member: true, advisory: true },
   { label: "Dedicated, named CBIQ analyst", free: false, access: false, member: false, advisory: true },
   { label: "Quarterly benchmark reviews", free: false, access: false, member: false, advisory: true },
   { label: "Two private virtual team sessions per year", free: false, access: false, member: false, advisory: true },
@@ -212,7 +215,7 @@ export default function PricingPage() {
           <h1 className="text-4xl font-bold text-slate-100 mb-4 text-balance">Pricing</h1>
           <p className="text-lg text-slate-300 text-pretty">
             {view === "corporate"
-              ? "Benchmark your Global Mobility program against the market."
+              ? "Ask the market, ask your peers, and see where your program stands."
               : "Membership for service providers."}
           </p>
         </div>
@@ -231,20 +234,22 @@ export default function PricingPage() {
                 <div className="pt-3">
                   <h3 className="text-xl font-semibold text-slate-100 mb-2">30-Day Premium Access</h3>
                   <p className="text-sm leading-relaxed text-slate-400 text-pretty">
-                    Complete the Global Workforce Deployment survey, or register for any GME event, and get the full
-                    Premium dashboard free for 30 days.
+                    Complete the Global Workforce Deployment survey, or register for any GME event, and get full
+                    access for 30 days.
                   </p>
                 </div>
                 <div className={PRICE_ROW}>
-                  <span className={PRICE_TEXT}>FREE</span>
+                  <span className={PRICE_TEXT}>30 days</span>
                   <span className={PRICE_SUFFIX}>{"earned by contributing"}</span>
                 </div>
                 <div className="flex flex-col gap-5">
                   <ul className="flex flex-col gap-3">
                     {[
-                      "Everything in Global Workforce Intelligence, for 30 days",
-                      "Survey access renews once every 12 months; every GME event earns a fresh 30 days",
-                      "When it ends, you keep your score and market view",
+                      "Ask CBIQ: put any question to the market and get an answer with the number of responses behind it",
+                      "This week's peer question, plus the option to ask your peers your own",
+                      "Your score against your peer group, with your gaps explained",
+                      "The full benchmark: every pillar, trend and filter",
+                      "When it ends, you keep your score, your market view and a weekly Ask CBIQ allowance",
                     ].map((feature) => (
                       <li key={feature} className={`${FEATURE_ITEM} text-slate-300`}>
                         <Check className="h-4 w-4 text-primary shrink-0 mt-1" aria-hidden="true" />
@@ -261,7 +266,11 @@ export default function PricingPage() {
                     <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
                   </a>
                 </div>
-                <div aria-hidden="true" className="hidden md:block" />
+                <div className={NOTES_ROW}>
+                  <p className={NOTE_TEXT}>
+                    Survey access renews once every 12 months. Every GME event earns a fresh 30 days.
+                  </p>
+                </div>
                 <div className="flex flex-col justify-end gap-3">
                   <Button className={`${CTA_BUTTON} bg-primary hover:bg-primary/90`} asChild>
                     <Link href="/survey">Contribute to the survey</Link>
@@ -281,7 +290,7 @@ export default function PricingPage() {
               {/* Card 2: Global Workforce Intelligence, highlighted */}
               <div
                 id="global-workforce-intelligence"
-                className={`order-1 md:order-none ${CARD_BASE} border-primary/70 bg-gradient-to-b from-[#123f52] to-[#0c2433]`}
+                className={`order-1 md:order-none ${CARD_BASE} border-primary/60 bg-gradient-to-b from-[#103a4c] to-[#0c2433]`}
               >
                 <div className="absolute -top-3 left-1/2 -translate-x-1/2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-primary text-primary-foreground px-3 py-1 rounded-full border border-primary whitespace-nowrap">
@@ -307,11 +316,12 @@ export default function PricingPage() {
                 <div className="flex flex-col gap-5">
                   <ul className="flex flex-col gap-3">
                     {[
-                      "Everything in 30-Day Premium Access, permanent",
-                      "New data waves and members-only reports all year: live, not frozen",
-                      "Custom benchmarking requests: bespoke peer cuts on demand",
-                      "Annual analyst benchmarking briefing: a yearly 1:1 on your segment",
-                      "Branded PDF exports: board-ready benchmarks",
+                      "Everything in 30-Day Premium Access, all year",
+                      "Ask CBIQ every day, with answers that take your own program into account",
+                      "Ask your peers: post your own question and see how other leaders respond",
+                      "Custom analysis: request a bespoke peer cut from the CBIQ team",
+                      "Annual analyst briefing: a yearly 1:1 on your segment",
+                      "New data and members-only reports as they are released",
                     ].map((feature) => (
                       <li key={feature} className={`${FEATURE_ITEM} text-slate-100`}>
                         <Check className="h-4 w-4 text-primary shrink-0 mt-1" aria-hidden="true" />
@@ -386,10 +396,10 @@ export default function PricingPage() {
                   {[
                     "Everything in Global Workforce Intelligence, for up to 5 team seats",
                     "A dedicated, named CBIQ analyst across the year",
-                    "Quarterly benchmark reviews - four 60-minute sessions on your position against peers: what moved, and what it means",
-                    "Two exclusive 90-minute virtual team sessions per year - private to your organization, on the topics you choose, built on the CBIQ data behind them",
-                    "Your annual benchmark briefing - a written, board-ready report of your segment's signature findings, every figure stated with its base",
-                    "Analyst access between sessions - benchmark-interpretation questions answered within two business days",
+                    "Quarterly benchmark reviews: four 60-minute sessions on your position against peers, covering what moved and what it means",
+                    "Two exclusive 90-minute virtual team sessions per year, private to your organization, on the topics you choose",
+                    "Your annual benchmark briefing: a written, board-ready report of your segment's signature findings, every figure stated with its base",
+                    "Analyst access between sessions: benchmark-interpretation questions answered within two business days",
                   ].map((feature) => (
                     <li key={feature} className={`${FEATURE_ITEM} text-slate-300`}>
                       <Check className="h-4 w-4 text-primary shrink-0 mt-1" aria-hidden="true" />
@@ -398,9 +408,9 @@ export default function PricingPage() {
                   ))}
                 </ul>
                 <div className={NOTES_ROW}>
-                  <p className={`${NOTE_TEXT} font-medium text-slate-300`}>Limited to 10 organizations.</p>
+                  <p className={NOTE_TEXT}>Limited to 10 organizations.</p>
                   <p className={NOTE_TEXT}>
-                    {"Benchmark interpretation only - not implementation consulting or vendor selection. Billed annually."}
+                    Benchmark interpretation only, not implementation consulting or vendor selection. Billed annually.
                   </p>
                 </div>
                 <div className="flex flex-col justify-end">
@@ -414,13 +424,13 @@ export default function PricingPage() {
             <div className="max-w-[1180px] mx-auto mt-14">
               <div className="flex flex-col gap-4 rounded-2xl border border-primary/20 bg-brand-navy-2/60 px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <p className="text-base font-semibold text-slate-100">{"See your program's score. Free, forever."}</p>
+                  <p className="text-base font-semibold text-slate-100">{"See your program's score. Yours to keep."}</p>
                   <p className="mt-1 text-sm text-slate-300">
                     Answer 8 questions and get your Mobility Maturity Index against the whole market in about 2 minutes.
                   </p>
                 </div>
                 <Button asChild variant="outline" className="shrink-0 border-primary/40 text-slate-100 hover:bg-primary/10">
-                  <Link href={user ? "/premium-dashboard" : FREE_SCORE_SIGNUP_PATH}>Get my free score</Link>
+                  <Link href={user ? "/premium-dashboard" : FREE_SCORE_SIGNUP_PATH}>Get my score</Link>
                 </Button>
               </div>
             </div>
@@ -458,14 +468,14 @@ export default function PricingPage() {
                 <div className="relative">
                   <div className="rounded-2xl border border-primary/20 bg-gradient-to-b from-brand-navy-2 to-brand-navy-3 overflow-x-auto shadow-[0_0_40px_-12px_rgb(var(--brand-teal-rgb)_/_0.25)]">
                     <table className="w-full min-w-[760px]">
-                      <caption className="sr-only">Feature comparison of Free, 30-Day Access, Member and Advisory plans</caption>
+                      <caption className="sr-only">Feature comparison of Starter, 30-Day Access, Member and Advisory plans</caption>
                       <thead>
                         <tr className="border-b border-primary/20">
                           <th scope="col" className="text-left p-4 text-sm font-medium text-slate-100">
                             Feature
                           </th>
                           <th scope="col" className="text-center p-4 text-sm font-medium text-slate-100 whitespace-nowrap">
-                            Free
+                            Starter
                           </th>
                           <th scope="col" className="text-center p-4 text-sm font-medium text-slate-100 whitespace-nowrap">
                             30-Day Access

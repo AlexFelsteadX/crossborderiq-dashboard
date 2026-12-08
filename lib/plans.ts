@@ -4,7 +4,7 @@
 
 export const globalWorkforceIntelligencePlan = {
   name: "Global Workforce Intelligence™",
-  description: "Benchmark and segment your workforce data against your peers.",
+  description: "Ask the market, ask your peers and benchmark your program, all year.",
   featuresIntro: "Everything in Contributor Access, plus:",
   features: [
     "Year-on-Year Trends across every metric",

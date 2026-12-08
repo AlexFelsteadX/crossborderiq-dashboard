@@ -4,7 +4,7 @@ export const PRICING_FAQS = [
   {
     question: "How do I get the 30-day access?",
     answer:
-      "Complete the Global Workforce Deployment survey, or register for any GME event. Either one unlocks the full Premium dashboard free for 30 days, with no card required.",
+      "Complete the Global Workforce Deployment survey, or register for any GME event. Either one unlocks full access for 30 days, with no card required.",
   },
   {
     question: "What happens when my 30 days end?",

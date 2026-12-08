@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { Lock } from "lucide-react"
 
-export const UNLOCK_LINE = "Free for 30 days when you attend a GME event or complete the benchmark survey."
+export const UNLOCK_LINE = "Get 30 days of full access when you register for a GME event or complete the benchmark survey."
 export const UNLOCK_HREF = "/pricing"
 
 interface LockedPanelProps {
