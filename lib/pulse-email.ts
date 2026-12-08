@@ -82,7 +82,7 @@ export function buildPulseEmail(question: PulseQuestionRow, email: string): Batc
                 <td bgcolor="${PAGE_BG}" style="background-color:${PAGE_BG};padding:20px;border-radius:6px;">
                   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                     <tr>
-                      <td style="padding:0 0 6px;font-family:${FONT};${NO_HYPHEN}font-size:12px;line-height:1.4;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:${TEAL_DARK};">THIS WEEK&#39;S QUESTION</td>
+                      <td style="padding:0 0 6px;font-family:${FONT};${NO_HYPHEN}font-size:12px;line-height:1.4;font-weight:bold;letter-spacing:1px;text-transform:uppercase;color:${TEAL_DARK};">THIS WEEK&#39;S PEER QUESTION</td>
                     </tr>
                     <tr>
                       <td style="padding:0 0 12px;font-family:${FONT};${NO_HYPHEN}font-size:13px;line-height:1.4;color:${MUTED};">${askedBy}</td>
