@@ -75,7 +75,7 @@ export function AskTheMarket({ email }: { email: string }) {
 
   return (
     <div className="mt-8 border-t border-slate-700/50 pt-6">
-      <h2 className="text-lg font-semibold text-slate-50">Ask the market.</h2>
+      <h2 className="text-lg font-semibold text-slate-50">Ask CBIQ</h2>
       <p className="mt-1 text-sm leading-relaxed text-slate-300">
         Have a question of your own? Ask it and see what Global Mobility leaders say.
       </p>

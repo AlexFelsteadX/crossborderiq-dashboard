@@ -50,7 +50,7 @@ export function ReportAskBox({ signedIn }: { signedIn: boolean }) {
     >
       <div className="flex flex-col gap-2">
         <h2 id="ask-heading" className="text-2xl font-semibold text-balance">
-          Ask the market.
+          Ask CBIQ
         </h2>
         <p className="max-w-3xl leading-relaxed text-slate-300 text-pretty">
           Ask any question about how other Global Mobility programs operate and get an answer from the benchmark,
