@@ -447,6 +447,91 @@ export function getPipeline(
   })
 }
 
+export type NotReviewingSort = "budget" | "newest"
+
+export type NotReviewingRow = {
+  id: string
+  budget: string | null
+  budgetRank: number
+  priorities: string[]
+  summary: string
+  isNew: boolean
+  contributed: string
+  contributedAt: string
+  detail: DetailGroup[]
+  specialist: PipelineRow["specialist"]
+}
+
+const NOT_REVIEWING_DETAIL_ORDER = [
+  "Pressures",
+  "Outcomes they want",
+  "Priorities",
+  "Technology in place",
+  "External providers",
+  "AI",
+  "Budget direction",
+  "Scope of role",
+]
+
+// Increases first (in option order, so the largest comes first), then no change,
+// then unconfirmed plans, then decreases. Anything unrecognized or unanswered sorts last.
+function budgetRanks(): Map<string, number> {
+  const bucket = (label: string) => {
+    const l = label.toLowerCase()
+    if (l.startsWith("increase")) return 0
+    if (l.startsWith("stay")) return 1
+    if (l.includes("not yet confirmed")) return 2
+    if (l.startsWith("decrease")) return 3
+    return 4
+  }
+  const ordered = question("hr_investment_direction")
+    .options.map((label, i) => ({ label, i, b: bucket(label) }))
+    .sort((a, b) => a.b - b.b || a.i - b.i)
+  return new Map(ordered.map((o, rank) => [o.label, rank]))
+}
+
+// Organizations with no provider review: they answered "No review is currently planned"
+// or did not answer the review question. Never overlaps with getPipeline.
+export function getNotReviewing(
+  orgs: OrgSet,
+  options: { services?: string[]; sort?: NotReviewingSort } = {},
+): NotReviewingRow[] {
+  const { services = [], sort = "budget" } = options
+  const labels = serviceLabels(services)
+  const ranks = budgetRanks()
+  const contributed = new Map(orgs.map((o) => [o.id, monthValue(o.contributed)]))
+  const rows: NotReviewingRow[] = []
+  for (const o of orgs) {
+    if (reviewStage(o) !== null) continue
+    if (labels.length > 0 && !chose(o, "hr_priority_areas", labels)) continue
+    const base = toRow(o, 0)
+    const budget = decode(o, "hr_investment_direction")[0] ?? null
+    rows.push({
+      id: base.id,
+      budget,
+      budgetRank: budget !== null ? (ranks.get(budget) ?? ranks.size) : ranks.size + 1,
+      priorities: decode(o, "hr_priority_areas"),
+      summary: base.summary,
+      isNew: base.isNew,
+      contributed: base.contributed,
+      contributedAt: base.contributedAt,
+      detail: [...base.detail].sort(
+        (a, b) => NOT_REVIEWING_DETAIL_ORDER.indexOf(a.title) - NOT_REVIEWING_DETAIL_ORDER.indexOf(b.title),
+      ),
+      specialist: base.specialist,
+    })
+  }
+
+  const newest = (a: NotReviewingRow, b: NotReviewingRow) =>
+    (contributed.get(b.id) ?? 0) - (contributed.get(a.id) ?? 0) || Number(b.isNew) - Number(a.isNew)
+  const byId = (a: NotReviewingRow, b: NotReviewingRow) => a.id.localeCompare(b.id)
+
+  return rows.sort((a, b) => {
+    if (sort === "newest") return newest(a, b) || a.budgetRank - b.budgetRank || byId(a, b)
+    return a.budgetRank - b.budgetRank || newest(a, b) || byId(a, b)
+  })
+}
+
 export function getStageCounts(rows: PipelineRow[]): Record<StageName, number> {
   const counts = { "Review underway": 0, "Review planned": 0, "Being considered": 0 } as Record<StageName, number>
   for (const r of rows) counts[r.stage]++

@@ -18,6 +18,8 @@ export const STAGE_STRIP: Record<StageName, string> = {
   "Being considered": "bg-slate-500",
 }
 
+export const NOT_REVIEWING_STRIP = "bg-indigo-300/60"
+
 export const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-teal)] focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy"
 

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type ComponentType } from "react"
 import useSWR from "swr"
 import * as TabsPrimitive from "@radix-ui/react-tabs"
-import { AlertTriangle, BarChart3, Info, ListChecks, Loader2, ShieldAlert } from "lucide-react"
+import { AlertTriangle, BarChart3, Info, ListChecks, Loader2, ShieldAlert, Users } from "lucide-react"
 import { GlobalNav } from "@/components/global-nav"
 import { GlobalFooter } from "@/components/global-footer"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
@@ -15,6 +15,7 @@ import {
   filterOrgs,
   fromLive,
   type OrgSet,
+  getNotReviewing,
   getPipeline,
   getQuestionGroups,
   prioritizingServices,
@@ -25,9 +26,10 @@ import {
 import { FilterBar } from "@/components/hr-preview/filter-bar"
 import { PipelineTab } from "@/components/hr-preview/pipeline-tab"
 import { ExploreTab } from "@/components/hr-preview/explore-tab"
+import { NotReviewingTab } from "@/components/hr-preview/not-reviewing-tab"
 import { FOCUS_RING } from "@/components/hr-preview/ui"
 
-export type HrTab = "pipeline" | "explore"
+export type HrTab = "pipeline" | "not-reviewing" | "explore"
 
 export const FILTER_PARAMS: Record<SingleFilterKey, string> = {
   priority: "priority",
@@ -134,6 +136,10 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters, i
   const orgs = useMemo(() => filterOrgs(filters, source), [filters, source])
   const exploreOrgs = useMemo(() => prioritizingServices(orgs, filters.services), [orgs, filters.services])
   const pipelineCount = useMemo(() => getPipeline(orgs, { services: filters.services }).length, [orgs, filters.services])
+  const notReviewingCount = useMemo(
+    () => getNotReviewing(orgs, { services: filters.services }).length,
+    [orgs, filters.services],
+  )
 
   useEffect(() => {
     const params = new URLSearchParams()
@@ -238,7 +244,9 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters, i
           onServicesChange={setServices}
           onChange={setFilter}
           onClear={clearFilters}
-          shown={tab === "pipeline" ? pipelineCount : exploreOrgs.length}
+          shown={
+            tab === "pipeline" ? pipelineCount : tab === "not-reviewing" ? notReviewingCount : exploreOrgs.length
+          }
           total={source.length}
           stageActive={stage !== null}
         />
@@ -249,7 +257,7 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters, i
           onValueChange={(v) => setTab(v as HrTab)}
           className="scroll-mt-48 gap-6"
         >
-          <TabsPrimitive.List aria-label="Dashboard sections" className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <TabsPrimitive.List aria-label="Dashboard sections" className="grid grid-cols-1 gap-3 md:grid-cols-3">
             <TabButton
               value="pipeline"
               icon={ListChecks}
@@ -257,6 +265,14 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters, i
               description="Organizations reviewing their providers, one opportunity at a time."
               badge={pipelineCount}
               badgeLabel={pipelineCount === 1 ? "matching opportunity" : "matching opportunities"}
+            />
+            <TabButton
+              value="not-reviewing"
+              icon={Users}
+              title="Not yet reviewing"
+              description="Leaders with no review planned, and what matters to them."
+              badge={notReviewingCount}
+              badgeLabel={notReviewingCount === 1 ? "matching leader" : "matching leaders"}
             />
             <TabButton
               value="explore"
@@ -276,6 +292,9 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters, i
               onStageChange={setStage}
               onClearFilters={clearFilters}
             />
+          </TabsContent>
+          <TabsContent value="not-reviewing">
+            <NotReviewingTab orgs={orgs} services={filters.services} onClearFilters={clearFilters} />
           </TabsContent>
           <TabsContent value="explore">
             <ExploreTab
