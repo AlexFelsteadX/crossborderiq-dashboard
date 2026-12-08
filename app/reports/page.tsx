@@ -117,9 +117,19 @@ type EventBriefing = {
   readLabel?: string
   href?: string
 }
-const EVENT_BRIEFINGS: EventBriefing[] = [
+  const EVENT_BRIEFINGS: EventBriefing[] = [
   {
-    title: "GME Leaders Exchange Warsaw: The Room and the Market",
+  title: "GME Leaders Exchange Breakfast Philadelphia: The Room and the Market",
+  description:
+  "How the 10 Global Mobility leaders in the Philadelphia room compare with the wider market in 2026.",
+  cover: "/reports/covers/philadelphia-2026-room-and-market-cover.png",
+  file: "/reports/gme-leaders-exchange-philadelphia-2026.pdf",
+  href: "/reports/philadelphia-2026",
+  date: "December 8, 2026",
+  tag: "Event briefing",
+  },
+  {
+  title: "GME Leaders Exchange Warsaw: The Room and the Market",
     description:
       "How the 21 Global Mobility leaders in the Warsaw room compare with the wider market in 2026.",
     cover: "/reports/covers/warsaw-2026-room-and-market-cover.png",

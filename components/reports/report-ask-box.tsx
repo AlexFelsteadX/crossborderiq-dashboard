@@ -14,7 +14,13 @@ const STARTER_QUESTIONS = [
   "What does leadership expect from Global Mobility?",
 ]
 
-export function ReportAskBox({ signedIn }: { signedIn: boolean }) {
+export function ReportAskBox({
+  signedIn,
+  starterQuestions = STARTER_QUESTIONS,
+}: {
+  signedIn: boolean
+  starterQuestions?: readonly string[]
+}) {
   const [input, setInput] = useState("")
   const [busy, setBusy] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -83,7 +89,7 @@ export function ReportAskBox({ signedIn }: { signedIn: boolean }) {
         </div>
 
         <ul className="flex flex-wrap gap-2" aria-label="Starter questions">
-          {STARTER_QUESTIONS.map((question) => (
+          {starterQuestions.map((question) => (
             <li key={question}>
               <button
                 type="button"
