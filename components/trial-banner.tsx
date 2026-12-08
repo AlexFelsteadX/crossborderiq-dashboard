@@ -67,7 +67,7 @@ export function TrialBanner() {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-slate-100 text-pretty">
             {urgent
-              ? `Only ${daysLeft} ${dayWord} left — subscribe to keep your benchmark`
+              ? `Only ${daysLeft} ${dayWord} left. Subscribe to keep your benchmark.`
               : `${daysLeft} ${dayWord} left in your Premium trial`}
           </p>
           <p className="text-xs text-slate-400 text-pretty">
