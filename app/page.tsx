@@ -339,7 +339,7 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-[1100px] mx-auto">
               {[
                 {
                   title: "Global Workforce Intelligence",
@@ -347,13 +347,6 @@ export default async function HomePage() {
                   icon: LineChart,
                   href: "/workforce-intelligence",
                   badge: "For Corporates"
-                },
-                {
-                  title: "Vendor Intelligence",
-                  description: "Market opportunity insights and demand intelligence for service providers.",
-                  icon: Target,
-                  href: "/vendor-intelligence",
-                  badge: "For Vendors"
                 },
                 {
                   title: "Mobility Maturity Index",
@@ -619,7 +612,7 @@ export default async function HomePage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-[900px] mx-auto">
               {[
                 {
                   title: "30-Day Premium Access",
@@ -651,24 +644,6 @@ export default async function HomePage() {
                   cta: "Become a member",
                   checkout: true,
                   highlight: true
-                },
-                {
-                  title: "Vendor Intelligence",
-                  price: "£9,950",
-                  description: "Market opportunity intelligence for service providers",
-                  features: ["Market Opportunity Score", "Demand Pipeline Intelligence", "Commercial Intelligence"],
-                  cta: "Learn More",
-                  href: "/pricing#vendor-access",
-                  highlight: false
-                },
-                {
-                  title: "Strategic Intelligence Partner",
-                  price: "£25,000",
-                  description: "Premium partnership for market leaders",
-                  features: ["All Vendor Intelligence", "2 Virtual Executive Events", "Strategic Partner Recognition"],
-                  cta: "Contact Us",
-                  href: "/pricing#strategic-intelligence-partner",
-                  highlight: false
                 },
               ].map((tier, i) => (
                 <div 

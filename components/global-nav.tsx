@@ -80,7 +80,7 @@ export function GlobalNav() {
   // Guest links are also shown while auth is still resolving, to avoid flicker.
   const guestNavItems: NavItem[] = [
     { href: "/workforce-intelligence", label: "Global Workforce Intelligence" },
-    { href: "/vendor-intelligence", label: "Vendor Intelligence" },
+    { href: "/partners", label: "Partners" },
     { href: "/reports", label: "Reports" },
     { href: "/pricing", label: "Pricing" },
   ]
@@ -100,7 +100,6 @@ export function GlobalNav() {
   } else if (tier === "premium") {
     mainNavItems = [
       { href: dashboardHref, label: "Dashboard", highlight: true },
-      { href: "/vendor-intelligence", label: "Vendor Intelligence" },
       { href: "/reports", label: "Reports" },
       { href: "/pricing", label: "Pricing" },
     ]
