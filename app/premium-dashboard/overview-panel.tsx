@@ -44,11 +44,11 @@ function AskTheMarket({ chatHostRef }: { chatHostRef: (el: HTMLDivElement | null
       className="flex flex-col rounded-xl border border-brand-teal/30 bg-brand-navy-1 p-5 shadow-[0_0_0_1px_rgba(45,212,191,0.04),0_12px_40px_-12px_rgba(45,212,191,0.18)] sm:p-6 lg:h-[440px]"
     >
       <h2 id="overview-ask-title" className={cn(TEXT_LG, BODY, "text-balance")}>
-        Ask the market.
+        Ask CBIQ
       </h2>
       <p className={cn(TEXT_SM, MUTED, "mt-1 text-pretty")}>
-        Answers from Global Mobility leaders, with the number behind every figure. If nobody has answered yet, your
-        question goes to them.
+        Ask the market how other Global Mobility programs operate. Every answer comes from the benchmark, with the
+        number of responses behind it.
       </p>
       <div ref={chatHostRef} className="mt-4 flex min-h-0 flex-1 flex-col" />
     </section>
