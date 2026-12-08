@@ -78,7 +78,7 @@ const faqs = [
   },
   {
     question: "How is participant confidentiality protected?",
-    answer: "All responses are anonymized before analysis.\n\nCBIQ does not sell, share or disclose individual participant data.\n\nBenchmark results are published only for groups of 10 or more respondents, and no organization is ever named.",
+    answer: "All responses are anonymized before analysis.\n\nCBIQ does not sell, share or disclose any participant's identity or contact details.\n\nBenchmark results are published only for groups of 10 or more respondents, and no organization is ever named.",
   },
   {
     question: "How do I get access?",
