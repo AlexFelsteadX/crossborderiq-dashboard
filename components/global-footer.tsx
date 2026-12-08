@@ -17,8 +17,7 @@ export function GlobalFooter({ hidePartnersLink = false }: { hidePartnersLink?: 
             <h4 className="text-sm font-medium text-foreground mb-3">Intelligence</h4>
             <ul className="space-y-2 text-xs text-muted-foreground">
               <li><Link href="/workforce-intelligence" className="hover:text-foreground transition-colors">Global Workforce Intelligence</Link></li>
-              <li><Link href="/vendor-intelligence" className="hover:text-foreground transition-colors">Vendor Intelligence</Link></li>
-              <li><Link href="/reports" className="hover:text-foreground transition-colors">Reports</Link></li>
+                          <li><Link href="/reports" className="hover:text-foreground transition-colors">Reports</Link></li>
             </ul>
           </div>
           <div>

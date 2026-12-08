@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { GlobalNav } from "@/components/global-nav"
 import { GlobalFooter } from "@/components/global-footer"
-import { Check, Star, Users, Building2, Loader2, AlertCircle, ArrowDown, ChevronDown, Minus } from "lucide-react"
+import { Check, Star, Loader2, AlertCircle, ArrowDown, ChevronDown, Minus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { PlanFaq } from "@/components/plan-faq"
 import Link from "next/link"
@@ -90,15 +90,21 @@ export default function PricingPage() {
 
   const { user, tier, loading: authLoading } = useAuth()
 
-  // Auto-select the correct path based on the URL hash (deep-link support)
+  // The vendor view is only reachable via its deep-link hashes; every other
+  // address shows the corporate view. Re-evaluated when the hash changes.
   useEffect(() => {
-    const hash = window.location.hash.replace("#", "")
-    if (VENDOR_HASHES.includes(hash)) {
-      setView("vendor")
-    } else {
-      setView("corporate")
-      if (hash === COMPARE_HASH) setCompareOpen(true)
+    const applyHash = () => {
+      const hash = window.location.hash.replace("#", "")
+      if (VENDOR_HASHES.includes(hash)) {
+        setView("vendor")
+      } else {
+        setView("corporate")
+        if (hash === COMPARE_HASH) setCompareOpen(true)
+      }
     }
+    applyHash()
+    window.addEventListener("hashchange", applyHash)
+    return () => window.removeEventListener("hashchange", applyHash)
   }, [])
 
   // Decide what the primary CTA for a paid plan should do, based on the
@@ -187,72 +193,9 @@ export default function PricingPage() {
       <GlobalNav />
 
       <main className="flex-1 max-w-[1400px] mx-auto px-6 py-12 w-full">
-        {/* Hero Section - Choose Your Path (functional toggle) */}
-        <div className="mb-16 text-center">
-          <h1 className="text-4xl font-bold text-slate-100 mb-4">Choose Your Path</h1>
-          <p className="text-lg text-slate-300 mb-10">Access intelligence tailored to your role.</p>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto">
-            {/* Corporate Toggle */}
-            <button
-              type="button"
-              aria-pressed={view === "corporate"}
-              onClick={() => setView("corporate")}
-              className={`group relative rounded-2xl border p-8 text-left transition-all duration-200 ${
-                view === "corporate"
-                  ? "border-primary bg-gradient-to-b from-[#10384a] to-[#0c2230] shadow-[0_0_60px_-8px_rgb(var(--brand-teal-rgb)_/_0.5)] -translate-y-1"
-                  : "border-primary/15 bg-gradient-to-b from-brand-navy-2/60 to-brand-navy-3/60 opacity-70 hover:opacity-100 hover:border-primary/40 hover:-translate-y-1 hover:shadow-[0_0_40px_-12px_rgb(var(--brand-teal-rgb)_/_0.35)]"
-              }`}
-            >
-              {view === "corporate" && (
-                <span className="absolute top-4 right-4 inline-flex items-center gap-1 text-[10px] font-semibold text-primary bg-primary/15 px-2.5 py-1 rounded-full border border-primary/30">
-                  <Check className="h-3 w-3" />
-                  Selected
-                </span>
-              )}
-              <div
-                className={`h-14 w-14 rounded-full flex items-center justify-center mb-6 transition-transform group-hover:scale-110 ${
-                  view === "corporate"
-                    ? "bg-primary/20 border border-primary/40 shadow-[0_0_30px_-6px_rgb(var(--brand-teal-rgb)_/_0.6)]"
-                    : "bg-primary/10 border border-primary/20"
-                }`}
-              >
-                <Users className="h-7 w-7 text-primary" />
-              </div>
-              <h2 className="text-xl font-semibold text-slate-100 mb-2">I am a Corporate HR, Talent or Mobility Leader</h2>
-              <p className="text-sm text-slate-400">Benchmarking, workforce trends and strategic intelligence.</p>
-            </button>
-
-            {/* Vendor Toggle */}
-            <button
-              type="button"
-              aria-pressed={view === "vendor"}
-              onClick={() => setView("vendor")}
-              className={`group relative rounded-2xl border p-8 text-left transition-all duration-200 ${
-                view === "vendor"
-                  ? "border-primary bg-gradient-to-b from-[#10384a] to-[#0c2230] shadow-[0_0_60px_-8px_rgb(var(--brand-teal-rgb)_/_0.5)] -translate-y-1"
-                  : "border-primary/15 bg-gradient-to-b from-brand-navy-2/60 to-brand-navy-3/60 opacity-70 hover:opacity-100 hover:border-primary/40 hover:-translate-y-1 hover:shadow-[0_0_40px_-12px_rgb(var(--brand-teal-rgb)_/_0.35)]"
-              }`}
-            >
-              {view === "vendor" && (
-                <span className="absolute top-4 right-4 inline-flex items-center gap-1 text-[10px] font-semibold text-primary bg-primary/15 px-2.5 py-1 rounded-full border border-primary/30">
-                  <Check className="h-3 w-3" />
-                  Selected
-                </span>
-              )}
-              <div
-                className={`h-14 w-14 rounded-full flex items-center justify-center mb-6 transition-transform group-hover:scale-110 ${
-                  view === "vendor"
-                    ? "bg-primary/20 border border-primary/40 shadow-[0_0_30px_-6px_rgb(var(--brand-teal-rgb)_/_0.6)]"
-                    : "bg-primary/10 border border-primary/20"
-                }`}
-              >
-                <Building2 className="h-7 w-7 text-primary" />
-              </div>
-              <h2 className="text-xl font-semibold text-slate-100 mb-2">I am a Service Provider / Vendor</h2>
-              <p className="text-sm text-slate-400">Market demand, transformation activity and opportunity intelligence.</p>
-            </button>
-          </div>
+        <div className="mb-12 text-center">
+          <h1 className="text-4xl font-bold text-slate-100 mb-4">Pricing</h1>
+          <p className="text-lg text-slate-300">Access intelligence tailored to your role.</p>
         </div>
 
         {/* Corporate Access Section */}

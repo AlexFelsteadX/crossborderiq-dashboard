@@ -12,7 +12,8 @@ import { SegmentSnapshotForm } from "./segment-snapshot-form"
 export const metadata = {
   title: "Vendor Intelligence",
   description:
-    "The demand side of Global Mobility, measured. Aggregated intelligence from verified Global Mobility, HR, and workforce leaders. No lead lists, no named accounts.",
+    "The demand side of Global Mobility, measured. Anonymous intelligence from verified Global Mobility, HR, and workforce leaders. No lead lists, no named accounts.",
+  robots: { index: false, follow: false },
 }
 
 const FORM_ANCHOR = "#segment-snapshot"
@@ -36,7 +37,7 @@ const MEMBER_FEATURES = [
   {
     icon: Radar,
     title: "Demand Signals",
-    body: "Anonymous in-market activity: know that a segment is actively reviewing, never who. Introductions happen only when an organization chooses to meet, brokered by GME",
+    body: "Anonymous in-market activity: see that an organization is actively reviewing, never who it is. Introductions happen only when an organization chooses to meet, brokered by GME",
   },
   {
     icon: Users,
@@ -211,8 +212,9 @@ export default async function VendorIntelligencePage() {
                   Built so leaders stay anonymous
                 </h2>
                 <p className="mt-4 max-w-3xl text-base md:text-lg text-foreground/85 leading-relaxed">
-                  All intelligence is aggregated and anonymized: no individual organization is identifiable, reporting
-                  thresholds mean small segments are never shown, and no lead lists are provided. This is why the data
+                  Every organization is anonymous and never named. Benchmark figures are shown only when enough
+                  organizations have answered. Identities are shared only when both sides agree to an introduction. No
+                  lead lists are provided. This is why the data
                   exists at all. Leaders answer honestly because their answers can never be traced, and that candor is
                   what you are buying.
                 </p>
