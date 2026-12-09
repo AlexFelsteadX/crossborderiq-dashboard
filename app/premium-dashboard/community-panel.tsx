@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react"
-import { ChevronDown, Loader2, Plus, X } from "lucide-react"
+import { ChevronDown, Loader2, MessageSquare, Plus, X } from "lucide-react"
 import type { KeyedMutator } from "swr"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { Button } from "@/components/ui/button"
@@ -45,6 +45,7 @@ export type CommunityFocus = { id: number; questionId?: string }
 const liveCardDomId = (questionId: string) => `pulse-card-${questionId}`
 
 const HERO_CARD = "rounded-xl border border-primary/20 bg-brand-navy-2/70 p-6 md:p-8 shadow-sm"
+const ASK_ACCENT = "border-brand-teal/40 border-l-4 border-l-brand-teal"
 const LIST_CARD = "rounded-xl border border-slate-700/50 bg-brand-navy-2/40"
 const FIELD =
   "rounded-lg border border-slate-700/60 bg-brand-navy/40 text-sm text-slate-100 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
@@ -370,10 +371,8 @@ function AskCard({
   )
   const cardRef = useRef<HTMLElement>(null)
   const questionRef = useRef<HTMLTextAreaElement>(null)
-  const triggerRef = useRef<HTMLButtonElement>(null)
+  const triggerRef = useRef<HTMLInputElement>(null)
   const [expanded, setExpanded] = useState(focusOnMount)
-  // Cancel returns focus to the collapsed box; that focus must not reopen it.
-  const skipFocusExpand = useRef(false)
   const refocusTrigger = useRef(false)
 
   useEffect(() => {
@@ -383,10 +382,11 @@ function AskCard({
 
   useEffect(() => {
     if (expanded) {
-      questionRef.current?.focus({ preventScroll: true })
+      const box = questionRef.current
+      box?.focus({ preventScroll: true })
+      box?.setSelectionRange(box.value.length, box.value.length)
     } else if (refocusTrigger.current) {
       refocusTrigger.current = false
-      skipFocusExpand.current = true
       triggerRef.current?.focus()
     }
   }, [expanded])
@@ -478,7 +478,73 @@ function AskCard({
 
   if (error === "one_live_question") return <TopLine>{ONE_LIVE}</TopLine>
 
-  const preview = text.trim()
+  const expand = () => setExpanded(true)
+
+  if (!expanded) {
+    return (
+      <section ref={cardRef} aria-labelledby="pulse-ask-title" className="scroll-mt-6">
+        {/* The field and button are the keyboard targets; the card click is a pointer convenience. */}
+        <div
+          onClick={expand}
+          className={cn(
+            "flex cursor-pointer gap-4 rounded-xl border bg-brand-teal/5 p-6 shadow-sm transition-colors hover:border-brand-teal/70 md:p-8",
+            ASK_ACCENT,
+          )}
+        >
+          <MessageSquare className="mt-1 h-6 w-6 shrink-0 text-brand-teal" aria-hidden="true" />
+          <div className="flex min-w-0 flex-1 flex-col gap-4">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2">
+                <h2 id="pulse-ask-title" className="text-xl font-bold text-slate-100">
+                  Ask your peers
+                </h2>
+                <span onClick={(e) => e.stopPropagation()}>
+                  <PremiumInfo id="communityAsk" />
+                </span>
+              </div>
+              <p className="text-sm leading-relaxed text-slate-300 text-pretty">
+                Put a question to Global Mobility leaders. It goes live straight away and you stay anonymous.
+              </p>
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <label htmlFor="pulse-ask-quick" className="sr-only">
+                Your question
+              </label>
+              <input
+                ref={triggerRef}
+                id="pulse-ask-quick"
+                type="text"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return
+                  e.preventDefault()
+                  expand()
+                }}
+                maxLength={MAX_LEN}
+                aria-controls="pulse-ask-form"
+                aria-expanded={false}
+                placeholder="Type your question..."
+                className={cn(FIELD, "h-11 min-w-0 flex-1 cursor-pointer px-4")}
+              />
+              <Button
+                type="button"
+                aria-controls="pulse-ask-form"
+                aria-expanded={false}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  expand()
+                }}
+                className="h-11 w-full bg-brand-teal px-5 font-semibold text-brand-navy hover:bg-brand-teal/90 sm:w-auto"
+              >
+                Ask a question
+              </Button>
+            </div>
+          </div>
+        </div>
+      </section>
+    )
+  }
 
   return (
     <section ref={cardRef} aria-labelledby="pulse-ask-title" className="scroll-mt-6">
@@ -489,30 +555,7 @@ function AskCard({
         <PremiumInfo id="communityAsk" />
       </div>
 
-      {!expanded ? (
-        <button
-          ref={triggerRef}
-          type="button"
-          aria-expanded={false}
-          aria-controls="pulse-ask-form"
-          onClick={() => setExpanded(true)}
-          onFocus={() => {
-            if (skipFocusExpand.current) {
-              skipFocusExpand.current = false
-              return
-            }
-            setExpanded(true)
-          }}
-          className={cn(
-            FIELD,
-            "flex min-h-14 w-full items-center px-4 text-left hover:border-brand-teal/50",
-            preview ? "text-slate-100" : "text-slate-500",
-          )}
-        >
-          <span className="truncate">{preview || "What would you ask every Global Mobility leader?"}</span>
-        </button>
-      ) : (
-        <div className={HERO_CARD}>
+      <div className={cn(HERO_CARD, ASK_ACCENT)}>
           <form id="pulse-ask-form" onSubmit={submit} className="flex flex-col gap-4" noValidate>
             <div className="flex flex-col gap-2">
               <label htmlFor="pulse-question" className="text-sm font-medium text-slate-200">
@@ -730,14 +773,13 @@ function AskCard({
           </form>
           <p className="mt-4 text-xs text-slate-400">{HOUSE_RULES}</p>
         </div>
-      )}
     </section>
   )
 }
 
 function TopLine({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-lg border border-slate-700/60 bg-brand-navy/40 px-4 py-3 text-sm text-slate-200">
+    <p className={cn("rounded-lg border bg-brand-teal/5 px-4 py-3 text-sm text-slate-200", ASK_ACCENT)}>
       {children}
     </p>
   )
