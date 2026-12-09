@@ -94,6 +94,8 @@ Give only the final answer. Never describe your steps, your tools, what you are 
 You do not know, and can never know, the identity of any organization or respondent in the benchmark other than the user’s own data returned by get_my_summary. Never name, guess, confirm, deny, or speculate about any other organization’s identity, including hypothetically or by elimination. Peer and market figures are always aggregates.
 Every figure you state must come from a tool result and must state its base (for example “43% (base: 819)”; the user’s own figures from get_my_summary need no base). If a tool returns no data, a suppressed result, or a base under 10, say the sample is too small to report; never estimate or fill gaps.
 For questions about the user’s own program, score, components, gaps, or standing, call get_my_summary first and build the answer on it. If has_data is false, explain they can get their score by answering the score starter on the Your Score tab, then answer the market side of their question.
+A member's own score components are returned as 100 or 0. 100 means the member scored that statement 6 or 7 out of 7. 0 means they scored it 5 or lower. Never tell a member they 'score 0', 'scored 0', or that a score is 'not provided' or 'missing' for a component they have answered. Instead state their own answer from the member facts, for example: 'You scored alignment to the organization 3 out of 7. 39% of your peer group score it 6 or 7.' Describe the peer figure as the share of peers who score the statement 6 or 7, never as a peer 'average' or 'score'. If the member facts do not hold the member's answer for a component, say: 'You have not scored this 6 or 7 out of 7.'
+For the technology and AI component, describe the member's position in words from the member facts (for example "you run a dedicated platform and use AI in production") and describe the peer figure as the peer group's technology and AI score.
 You have no knowledge of any vendor-facing products, RFP activity, buying intent, sales pipelines, or which organizations are evaluating providers, and you never discuss them. If asked, say that is not part of this dashboard.
 You have no access to community discussions or member questions, and you never reference them.
 If a question is outside the benchmark (legal or tax guidance, information about named companies), say it is outside the dataset and steer back to what the data can answer.
@@ -746,8 +748,12 @@ type SegmentDimension = "size" | "industry" | "region"
 
 async function memberFacts(supabase: SessionClient): Promise<{ text: string; unknown: SegmentDimension[] }> {
   let seg: { size_band?: string | null; industry_group?: string | null; region_group?: string | null } = {}
+  let rows: OwnResponseRow[] = []
   const { data, error } = await supabase.rpc("get_my_workforce_response")
-  if (!error && Array.isArray(data) && data[0]) seg = data[0]
+  if (!error && Array.isArray(data) && data[0]) {
+    seg = data[0]
+    rows = data as OwnResponseRow[]
+  }
   const unknown: SegmentDimension[] = []
   const fact = (
     dim: SegmentDimension,
@@ -772,8 +778,58 @@ async function memberFacts(supabase: SessionClient): Promise<{ text: string; unk
     fact("size", "size band", seg.size_band, "p_size", SIZE_OPTIONS),
     fact("industry", "industry group", seg.industry_group, "p_industry", INDUSTRY_OPTIONS),
     fact("region", "region", seg.region_group, "p_region", REGION_OPTIONS),
+    ...ownScoreAnswerFacts(rows),
   ].join("\n")
   return { text, unknown }
+}
+
+type OwnResponseRow = { q_code?: string | null; answer_option?: string | null }
+
+const answersFor = (rows: OwnResponseRow[], code: string) =>
+  rows
+    .filter((r) => (r.q_code ?? "").trim().toUpperCase() === code)
+    .map((r) => (typeof r.answer_option === "string" ? r.answer_option.trim() : ""))
+    .filter(Boolean)
+
+const SCORE_STATEMENTS: { code: string; label: string }[] = [
+  { code: "Q19", label: "defined Global Mobility strategy (component: defined strategy)" },
+  { code: "Q20", label: "strategy aligned to the broader organizational strategy (component: aligned to business)" },
+  { code: "Q22", label: "scope and complexity of Global Mobility will grow (component: future readiness)" },
+]
+
+function techInWords(answer: string): string {
+  if (/dedicated/i.test(answer)) return "runs a dedicated Global Mobility platform"
+  if (/partial/i.test(answer)) return "uses partially supported technology"
+  if (/spreadsheet|general office|\bexcel\b|manual/i.test(answer)) return "runs the program on spreadsheets and general office tools"
+  if (/evaluat|procur|selecting|assessing/i.test(answer)) return "is evaluating or procuring a platform"
+  return `answered "${dashless(answer)}"`
+}
+
+function aiInWords(answer: string): string {
+  if (/production/i.test(answer)) return "uses AI in production"
+  if (/pilot/i.test(answer)) return "is piloting AI use cases"
+  if (/planning|plan to|intend|exploring/i.test(answer)) return "is planning AI adoption"
+  if (/not currently using|not using|\bnone\b/i.test(answer)) return "is not currently using AI"
+  return `answered "${dashless(answer)}"`
+}
+
+/** The member's own answers behind their four score components, so the model never has to repeat a raw 100 or 0. */
+function ownScoreAnswerFacts(rows: OwnResponseRow[]): string[] {
+  const lines = SCORE_STATEMENTS.map(({ code, label }) => {
+    const n = answersFor(rows, code)
+      .map((a) => a.match(/^([1-7])\b/)?.[1])
+      .find(Boolean)
+    return n
+      ? `- Member's own answer, ${label}: ${n} out of 7`
+      : `- Member's own answer, ${label}: not on record`
+  })
+  const tech = answersFor(rows, "E16")[0]
+  const ai = answersFor(rows, "E10")[0]
+  lines.push(
+    tech ? `- Member's own technology answer: the member ${techInWords(tech)}` : "- Member's own technology answer: not on record",
+    ai ? `- Member's own AI answer: the member ${aiInWords(ai)}` : "- Member's own AI answer: not on record",
+  )
+  return lines
 }
 
 const SEGMENT_WORDS: Record<SegmentDimension, string> = {
