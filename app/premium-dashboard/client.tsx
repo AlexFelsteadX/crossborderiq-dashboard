@@ -40,7 +40,7 @@ import { DashboardTabBar } from "@/components/dashboard/dashboard-tab-bar"
 import { AskCbiq, CORPORATE_STARTER_QUESTIONS } from "@/components/dashboard/ask-cbiq"
 import { GapAnalysisPanel } from "./gap-analysis-panel"
 import { YourScorePanel, type ExploreTarget, type MySummary } from "./your-score-panel"
-import { CommunityPanel, type ComposeRequest, type PulseBoard } from "./community-panel"
+import { CommunityPanel, type CommunityFocus, type ComposeRequest, type PulseBoard } from "./community-panel"
 import type { PeerQuestionDraft } from "@/lib/ask-cbiq-signals"
 import { hasPendingAsk, takePendingAsk } from "@/lib/pulse-handoff"
 import { OVERVIEW_ASK_EXAMPLES, OVERVIEW_STARTER_QUESTIONS, OverviewPanel } from "./overview-panel"
@@ -2138,9 +2138,20 @@ export function PremiumDashboardClient({
   // Opening Community with the ask form ready: from Ask CBIQ (with a draft), the Overview
   // strip, or an emailed ?tab=community&compose=1 link.
   const [compose, setCompose] = useState<ComposeRequest | null>(null)
+  const [communityFocus, setCommunityFocus] = useState<CommunityFocus | null>(null)
   const openCompose = useCallback(
     (draft?: PeerQuestionDraft) => {
+      setCommunityFocus(null)
       setCompose((prev) => ({ id: (prev?.id ?? 0) + 1, draft }))
+      selectTab("community")
+    },
+    [selectTab],
+  )
+  // Opening Community to read: the Live questions list, or one question's card.
+  const openLiveQuestion = useCallback(
+    (questionId?: string) => {
+      setCompose(null)
+      setCommunityFocus((prev) => ({ id: (prev?.id ?? 0) + 1, questionId }))
       selectTab("community")
     },
     [selectTab],
@@ -2563,6 +2574,7 @@ export function PremiumDashboardClient({
               chatHostRef={setOverviewChatHost}
               onSelectTab={selectTab}
               onCompose={() => openCompose()}
+              onOpenQuestion={openLiveQuestion}
             />
           </div>
         )}
@@ -2584,7 +2596,13 @@ export function PremiumDashboardClient({
 
         {showCommunity && pulseBoard && (
           <div role="tabpanel" aria-labelledby="dashboard-tab-community">
-            <CommunityPanel board={pulseBoard} supabase={supabase} mutate={mutatePulseBoard} compose={compose} />
+            <CommunityPanel
+              board={pulseBoard}
+              supabase={supabase}
+              mutate={mutatePulseBoard}
+              compose={compose}
+              focus={communityFocus}
+            />
           </div>
         )}
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react"
 import { Loader2, Plus, X } from "lucide-react"
 import type { KeyedMutator } from "swr"
 import type { SupabaseClient } from "@supabase/supabase-js"
@@ -40,6 +40,9 @@ export interface PulseBoard {
 }
 
 export type ComposeRequest = { id: number; draft?: PeerQuestionDraft }
+export type CommunityFocus = { id: number; questionId?: string }
+
+const liveCardDomId = (questionId: string) => `pulse-card-${questionId}`
 
 const HERO_CARD = "rounded-xl border border-primary/20 bg-brand-navy-2/70 p-6 md:p-8 shadow-sm"
 const LIST_CARD = "rounded-xl border border-slate-700/50 bg-brand-navy-2/40"
@@ -52,6 +55,9 @@ const OPTION_MAX = 60
 const MIN_OPTIONS = 2
 const MAX_OPTIONS = 5
 const QUICK_OPTIONS = ["Yes", "No", "Not sure"]
+const SUGGEST_MIN_LEN = 15
+const SUGGEST_LIMIT = 5
+const SUGGEST_FAILED = "Could not suggest answers. Please write your own."
 
 const STEPS = [
   { title: "You ask", caption: "Post a question with your own answer options. It goes live to members instantly." },
@@ -116,15 +122,17 @@ function CommunitySection({
   id,
   title,
   info,
+  sectionRef,
   children,
 }: {
   id: string
   title: string
   info: PremiumExplainerId
+  sectionRef?: Ref<HTMLElement>
   children: ReactNode
 }) {
   return (
-    <section aria-labelledby={id}>
+    <section ref={sectionRef} aria-labelledby={id} className="scroll-mt-6">
       <div className="mb-4 flex items-center gap-2">
         <h2 id={id} className="text-xl font-bold text-slate-100">
           {title}
@@ -274,12 +282,16 @@ function LivePulseCard({
 function LiveFeed({
   items,
   onAnswer,
+  sectionRef,
+  highlightId,
 }: {
   items: PulseLive[]
   onAnswer: (id: string, option: string) => Promise<void>
+  sectionRef: Ref<HTMLElement>
+  highlightId: string | null
 }) {
   return (
-    <CommunitySection id="pulse-feed-title" title="Live questions" info="communityFeed">
+    <CommunitySection id="pulse-feed-title" title="Live questions" info="communityFeed" sectionRef={sectionRef}>
       {items.length === 0 ? (
         <div className={cn(LIST_CARD, "p-5")}>
           <PremiumChip>Live</PremiumChip>
@@ -288,7 +300,14 @@ function LiveFeed({
       ) : (
         <ul className="flex flex-col gap-3">
           {items.map((live) => (
-            <li key={live.id}>
+            <li
+              key={live.id}
+              id={liveCardDomId(live.id)}
+              className={cn(
+                "scroll-mt-6 rounded-xl outline-2 outline-offset-2 transition-[outline-color] duration-700",
+                highlightId === live.id ? "outline-brand-teal" : "outline-transparent",
+              )}
+            >
               <LivePulseCard live={live} onAnswer={onAnswer} />
             </li>
           ))}
@@ -343,10 +362,53 @@ function AskCard({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
+  const [suggesting, setSuggesting] = useState(false)
+  const [suggestCount, setSuggestCount] = useState(0)
+  const [suggestError, setSuggestError] = useState<string | null>(null)
+  const [pendingSuggestion, setPendingSuggestion] = useState<string[] | null>(null)
   const len = text.trim().length
+  const suggestLimitReached = suggestCount >= SUGGEST_LIMIT
+  const canSuggest = len >= SUGGEST_MIN_LEN && !suggesting && !suggestLimitReached
 
   const clearError = (code: string) => {
     if (error === code) setError(null)
+  }
+
+  const applySuggestion = (options: string[]) => {
+    setCustom(options.slice(0, MAX_OPTIONS).map((o) => o.slice(0, OPTION_MAX)))
+    setFormat("custom")
+    setPendingSuggestion(null)
+    clearError("options")
+  }
+
+  const suggestAnswers = async () => {
+    if (!canSuggest) return
+    setSuggesting(true)
+    setSuggestError(null)
+    setPendingSuggestion(null)
+    try {
+      const res = await fetch("/api/pulse/suggest-options", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: text.trim() }),
+      })
+      const data: { options?: unknown; error?: unknown } = await res.json().catch(() => ({}))
+      const options = Array.isArray(data.options)
+        ? data.options.filter((o): o is string => typeof o === "string" && o.trim().length > 0)
+        : []
+      if (!res.ok || options.length < MIN_OPTIONS) {
+        setSuggestError(typeof data.error === "string" ? data.error : SUGGEST_FAILED)
+        return
+      }
+      setSuggestCount((n) => n + 1)
+      const hasOwnAnswers = format === "custom" && custom.some((o) => o.trim().length > 0)
+      if (hasOwnAnswers) setPendingSuggestion(options)
+      else applySuggestion(options)
+    } catch {
+      setSuggestError(SUGGEST_FAILED)
+    } finally {
+      setSuggesting(false)
+    }
   }
 
   const updateOption = (index: number, value: string) => {
@@ -466,6 +528,60 @@ function AskCard({
                   </label>
                 )
               })}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={suggestAnswers}
+                  disabled={!canSuggest}
+                  aria-describedby="pulse-suggest-help"
+                  className="gap-2 border-brand-teal/40 bg-transparent text-brand-teal hover:bg-brand-teal/10 hover:text-brand-teal"
+                >
+                  {suggesting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                  {suggesting ? "Drafting..." : suggestCount > 0 ? "Suggest again" : "Suggest answers"}
+                </Button>
+                <p id="pulse-suggest-help" className="text-xs text-slate-400">
+                  {suggestLimitReached
+                    ? "Edit the answers above or write your own."
+                    : "Not sure what the answers should be? CBIQ can draft them for you to edit."}
+                </p>
+              </div>
+
+              {pendingSuggestion && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-700/60 bg-brand-navy/40 px-4 py-3"
+                >
+                  <p className="mr-auto text-sm text-slate-200">Replace the answers you wrote with CBIQ&apos;s draft?</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => applySuggestion(pendingSuggestion)}
+                    className="bg-brand-teal font-semibold text-brand-navy hover:bg-brand-teal/90"
+                  >
+                    Replace my answers
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPendingSuggestion(null)}
+                    className="border-slate-700/60 bg-transparent text-slate-200 hover:bg-brand-teal/10 hover:text-slate-100"
+                  >
+                    Keep mine
+                  </Button>
+                </div>
+              )}
+
+              {suggestError && (
+                <p role="alert" className="text-xs text-amber-300">
+                  {suggestError}
+                </p>
+              )}
             </div>
 
             {format === "quick" ? (
@@ -597,12 +713,15 @@ export function CommunityPanel({
   supabase,
   mutate,
   compose = null,
+  focus = null,
 }: {
   board: PulseBoard
   supabase: SupabaseClient
   mutate: KeyedMutator<PulseBoard | null>
   /** Set when the member arrives to ask: focuses the ask form and, with a draft, prefills it. */
   compose?: ComposeRequest | null
+  /** Set when the member arrives to read: scrolls to Live questions or to one question's card. */
+  focus?: CommunityFocus | null
 }) {
   const live: PulseLive[] = Array.isArray(board.live) ? board.live : []
 
@@ -622,9 +741,47 @@ export function CommunityPanel({
     return code
   }
 
+  const liveRef = useRef<HTMLElement>(null)
+  const askRef = useRef<HTMLElement>(null)
+  const [highlightId, setHighlightId] = useState<string | null>(null)
+  const handledFocus = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (!focus || handledFocus.current === focus.id) return
+    handledFocus.current = focus.id
+    const targetId = focus.questionId && live.some((q) => q.id === focus.questionId) ? focus.questionId : null
+    const target = targetId ? document.getElementById(liveCardDomId(targetId)) : liveRef.current
+    target?.scrollIntoView({ block: "start", behavior: "smooth" })
+    setHighlightId(targetId)
+  }, [focus, live])
+
+  useEffect(() => {
+    if (!highlightId) return
+    const timer = window.setTimeout(() => setHighlightId(null), 2000)
+    return () => window.clearTimeout(timer)
+  }, [highlightId])
+
+  const goToAsk = () => {
+    askRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+    document.getElementById("pulse-question")?.focus({ preventScroll: true })
+  }
+
   return (
     <div className="flex flex-col gap-14">
-      <CommunitySection id="pulse-ask-title" title="Ask your peers" info="communityAsk">
+      <div className="-mb-10 flex justify-end">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={goToAsk}
+          className="border-brand-teal bg-transparent font-semibold text-brand-teal hover:bg-brand-teal/10 hover:text-brand-teal"
+        >
+          Ask your peers a question
+        </Button>
+      </div>
+      <LiveFeed items={live} onAnswer={answer} sectionRef={liveRef} highlightId={highlightId} />
+      <Archive items={board.archive ?? []} />
+      <CommunitySection id="pulse-ask-title" title="Ask your peers" info="communityAsk" sectionRef={askRef}>
         <StepsBand />
         <AskCard
           key={compose?.id ?? 0}
@@ -634,8 +791,6 @@ export function CommunityPanel({
           focusOnMount={Boolean(compose)}
         />
       </CommunitySection>
-      <LiveFeed items={live} onAnswer={answer} />
-      <Archive items={board.archive ?? []} />
     </div>
   )
 }

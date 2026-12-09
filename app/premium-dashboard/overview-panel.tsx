@@ -306,7 +306,13 @@ function TalkToTeamCard() {
   )
 }
 
-function LeadersAsking({ items, onSelectTab }: { items: PulseLive[]; onSelectTab: (tab: OverviewTarget) => void }) {
+function LeadersAsking({
+  items,
+  onOpenQuestion,
+}: {
+  items: PulseLive[]
+  onOpenQuestion: (questionId?: string) => void
+}) {
   if (items.length === 0) return null
   return (
     <section aria-labelledby="overview-leaders-title" className="flex flex-col">
@@ -314,7 +320,7 @@ function LeadersAsking({ items, onSelectTab }: { items: PulseLive[]; onSelectTab
         <h2 id="overview-leaders-title" className={cn(TEXT_SM, MUTED)}>
           What leaders are asking
         </h2>
-        <button type="button" onClick={() => onSelectTab("community")} className={LINK}>
+        <button type="button" onClick={() => onOpenQuestion()} className={LINK}>
           See all
         </button>
       </div>
@@ -323,7 +329,7 @@ function LeadersAsking({ items, onSelectTab }: { items: PulseLive[]; onSelectTab
           <li key={q.id}>
             <button
               type="button"
-              onClick={() => onSelectTab("community")}
+              onClick={() => onOpenQuestion(q.id)}
               className={cn(
                 TEXT_SM,
                 BODY,
@@ -509,6 +515,7 @@ export function OverviewPanel({
   chatHostRef,
   onSelectTab,
   onCompose,
+  onOpenQuestion,
 }: {
   board: PulseBoard | null | undefined
   communityAvailable: boolean
@@ -521,6 +528,8 @@ export function OverviewPanel({
   chatHostRef: (el: HTMLDivElement | null) => void
   onSelectTab: (tab: OverviewTarget) => void
   onCompose: () => void
+  /** Opens Community at Live questions, or at one question's card when an id is given. */
+  onOpenQuestion: (questionId?: string) => void
 }) {
   // Keeps the question just answered on screen after the board refreshes,
   // instead of jumping to the next unanswered one.
@@ -552,7 +561,7 @@ export function OverviewPanel({
           <AskPeersStrip onCompose={onCompose} />
         </div>
         <div className="order-6 lg:order-none">
-          <LeadersAsking items={others} onSelectTab={onSelectTab} />
+          <LeadersAsking items={others} onOpenQuestion={onOpenQuestion} />
         </div>
       </div>
       <div className="contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col lg:gap-4">
