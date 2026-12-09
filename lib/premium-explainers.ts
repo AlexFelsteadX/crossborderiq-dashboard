@@ -60,7 +60,7 @@ export const PREMIUM_EXPLAINERS: Record<PremiumExplainerId, PremiumExplainer> = 
     body: "Each card is a question asked by a verified corporate member. Answer with one tap to see the live results. Results unlock once 10 leaders have answered, and nobody’s answer is ever identified. Vendor accounts cannot see or answer anything here.",
   },
   communityArchive: {
-    title: "What happened to closed questions",
+    title: "What happens to closed questions",
     body: "Questions close 30 days after posting and their final results live here.",
   },
 }
