@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react"
-import { Loader2, Plus, X } from "lucide-react"
+import { ChevronDown, Loader2, Plus, X } from "lucide-react"
 import type { KeyedMutator } from "swr"
 import type { SupabaseClient } from "@supabase/supabase-js"
 import { Button } from "@/components/ui/button"
@@ -60,12 +60,18 @@ const SUGGEST_LIMIT = 5
 const SUGGEST_FAILED = "Could not suggest answers. Please write your own."
 
 const STEPS = [
-  { title: "You ask", caption: "Post a question with your own answer options. It goes live to members instantly." },
+  {
+    title: "You ask",
+    caption: "Post a question with your own answer options. It goes live to members instantly.",
+  },
   {
     title: "Peers answer",
     caption: "Verified mobility leaders answer with one tap. Nobody’s answer is ever identified.",
   },
-  { title: "Results reveal", caption: "Live results appear once 10 leaders have answered. Answer to see them." },
+  {
+    title: "Results reveal",
+    caption: "Live results appear once 10 leaders have answered. Answer to see them.",
+  },
 ]
 
 const HOUSE_RULES =
@@ -73,19 +79,26 @@ const HOUSE_RULES =
 const ONE_LIVE = "You have a live question running. You can ask another when it closes."
 const SUBMITTED = "Your question is live. Results reveal once 10 leaders have answered."
 
-function formatDate(value: string | null) {
-  if (!value) return "—"
+function formatDate(value: string | null): string | null {
+  if (!value) return null
   const d = new Date(value)
   return Number.isNaN(d.getTime())
     ? value
-    : d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+    : d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
 }
 
-function formatMonth(value: string | null) {
-  if (!value) return "—"
+function formatMonth(value: string | null): string | null {
+  if (!value) return null
   const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("en-GB", { month: "long", year: "numeric" })
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString("en-US", { month: "long", year: "numeric" })
 }
+
+const leadersAnswered = (n: number) => (n === 1 ? "1 leader has answered" : `${n} leaders have answered`)
+const answersLabel = (n: number) => (n === 1 ? "1 answer" : `${n} answers`)
 
 /** Accepts results as counts or percentages, keyed object or array, and returns shares in option order. */
 export function normalizeResults(live: PulseLive): { option: string; pct: number }[] {
@@ -143,7 +156,6 @@ function CommunitySection({
     </section>
   )
 }
-
 
 function StepsBand() {
   return (
@@ -206,6 +218,7 @@ function LivePulseCard({
   const [failed, setFailed] = useState(false)
   const titleId = `pulse-live-${live.id}`
   const answered = live.my_answer
+  const closesOn = formatDate(live.closes_at)
 
   const answer = async (option: string) => {
     setPending(option)
@@ -237,7 +250,9 @@ function LivePulseCard({
           <>
             <ResultBars live={live} myAnswer={answered} />
             {answered ? (
-              <p className="mt-4 text-sm text-slate-300">Your answer is in the pool. It stays anonymous, like everything here.</p>
+              <p className="mt-4 text-sm text-slate-300">
+                Your answer is in the pool. It stays anonymous, like everything here.
+              </p>
             ) : (
               <p className="mt-4 text-xs text-slate-400">Team preview. Answers from team accounts are not counted.</p>
             )}
@@ -273,7 +288,13 @@ function LivePulseCard({
       </div>
 
       <p className="mt-4 text-xs text-slate-400">
-        {live.answer_count} leaders have answered · closes {formatDate(live.closes_at)} · answer to see the live results
+        {[
+          leadersAnswered(live.answer_count),
+          closesOn ? `closes ${closesOn}` : null,
+          !answered && !live.results ? "answer to see the live results" : null,
+        ]
+          .filter(Boolean)
+          .join(" · ")}
       </p>
     </article>
   )
@@ -333,12 +354,10 @@ function isQuickOptions(options: string[]) {
 }
 
 function AskCard({
-  canSubmit,
   onSubmit,
   draft,
   focusOnMount,
 }: {
-  canSubmit: boolean
   onSubmit: (q: string, options: string[]) => Promise<string | null>
   draft: PeerQuestionDraft | null
   focusOnMount: boolean
@@ -347,21 +366,37 @@ function AskCard({
   const [text, setText] = useState(draft?.question.slice(0, MAX_LEN) ?? "")
   const [format, setFormat] = useState<AnswerFormat>(draftIsQuick ? "quick" : "custom")
   const [custom, setCustom] = useState<string[]>(
-    draft && !draftIsQuick
-      ? draft.options.slice(0, MAX_OPTIONS).map((o) => o.slice(0, OPTION_MAX))
-      : ["", ""],
+    draft && !draftIsQuick ? draft.options.slice(0, MAX_OPTIONS).map((o) => o.slice(0, OPTION_MAX)) : ["", ""],
   )
-  const cardRef = useRef<HTMLDivElement>(null)
+  const cardRef = useRef<HTMLElement>(null)
   const questionRef = useRef<HTMLTextAreaElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const [expanded, setExpanded] = useState(focusOnMount)
+  // Cancel returns focus to the collapsed box; that focus must not reopen it.
+  const skipFocusExpand = useRef(false)
+  const refocusTrigger = useRef(false)
 
   useEffect(() => {
     if (!focusOnMount) return
     cardRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
-    questionRef.current?.focus({ preventScroll: true })
   }, [focusOnMount])
+
+  useEffect(() => {
+    if (expanded) {
+      questionRef.current?.focus({ preventScroll: true })
+    } else if (refocusTrigger.current) {
+      refocusTrigger.current = false
+      skipFocusExpand.current = true
+      triggerRef.current?.focus()
+    }
+  }, [expanded])
+
+  const collapse = () => {
+    refocusTrigger.current = true
+    setExpanded(false)
+  }
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [submitted, setSubmitted] = useState(false)
   const [suggesting, setSuggesting] = useState(false)
   const [suggestCount, setSuggestCount] = useState(0)
   const [suggestError, setSuggestError] = useState<string | null>(null)
@@ -438,271 +473,345 @@ function AskCard({
     setText("")
     setCustom(["", ""])
     setFormat("quick")
-    setSubmitted(true)
+    setExpanded(false)
   }
 
-  const blocked = !canSubmit || error === "one_live_question"
+  if (error === "one_live_question") return <TopLine>{ONE_LIVE}</TopLine>
+
+  const preview = text.trim()
 
   return (
-    <div ref={cardRef} className={cn(HERO_CARD, "scroll-mt-24")}>
-      <p className="text-sm leading-relaxed text-slate-300">
-        Post the question you wish you could ask the room. It goes live to members straight away, credited only as
-        &lsquo;a member&rsquo;.
-      </p>
+    <section ref={cardRef} aria-labelledby="pulse-ask-title" className="scroll-mt-6">
+      <div className="mb-2 flex items-center gap-2">
+        <h2 id="pulse-ask-title" className="text-sm font-semibold text-slate-200">
+          Ask your peers
+        </h2>
+        <PremiumInfo id="communityAsk" />
+      </div>
 
-      {submitted && (
-        <p
-          role="status"
-          className="mt-5 rounded-lg border border-brand-teal/30 bg-brand-teal/10 px-4 py-3 text-sm font-medium text-slate-100"
+      {!expanded ? (
+        <button
+          ref={triggerRef}
+          type="button"
+          aria-expanded={false}
+          aria-controls="pulse-ask-form"
+          onClick={() => setExpanded(true)}
+          onFocus={() => {
+            if (skipFocusExpand.current) {
+              skipFocusExpand.current = false
+              return
+            }
+            setExpanded(true)
+          }}
+          className={cn(
+            FIELD,
+            "flex min-h-14 w-full items-center px-4 text-left hover:border-brand-teal/50",
+            preview ? "text-slate-100" : "text-slate-500",
+          )}
         >
-          {SUBMITTED}
-        </p>
-      )}
-
-      {blocked ? (
-        <p className="mt-5 rounded-lg border border-slate-700/60 bg-brand-navy/40 px-4 py-3 text-sm text-slate-200">
-          {ONE_LIVE}
-        </p>
+          <span className="truncate">{preview || "What would you ask every Global Mobility leader?"}</span>
+        </button>
       ) : (
-        <form onSubmit={submit} className="mt-5 flex flex-col gap-4" noValidate>
-          <div className="flex flex-col gap-2">
-            <label htmlFor="pulse-question" className="text-sm font-medium text-slate-200">
-              Your question
-            </label>
-            <textarea
-              ref={questionRef}
-              id="pulse-question"
-              value={text}
-              onChange={(e) => {
-                setText(e.target.value)
-                clearError("length")
-                setSubmitted(false)
-              }}
-              maxLength={MAX_LEN}
-              rows={3}
-              aria-describedby="pulse-question-counter"
-              aria-invalid={error === "length"}
-              placeholder="What would you ask every Global Mobility leader in the room?"
-              className={cn(FIELD, "w-full resize-y px-4 py-3")}
-            />
-            <p
-              id="pulse-question-counter"
-              aria-live="polite"
-              className={cn("text-xs tabular-nums", error === "length" ? "text-amber-300" : "text-slate-400")}
-            >
-              {len}/{MAX_LEN}
-              {error === "length" && ` · Questions need ${MIN_LEN} to ${MAX_LEN} characters.`}
-            </p>
-          </div>
-
-          <fieldset className="flex flex-col gap-3">
-            <legend className="mb-2 text-sm font-medium text-slate-200">Answer options</legend>
-            <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
-              {(
-                [
-                  { value: "quick", label: "Yes / No / Not sure" },
-                  { value: "custom", label: "Write my own answers" },
-                ] as const
-              ).map((choice) => {
-                const active = format === choice.value
-                return (
-                  <label
-                    key={choice.value}
-                    className={cn(
-                      premiumOptionClass(active),
-                      "flex cursor-pointer items-center gap-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-teal",
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name="pulse-format"
-                      value={choice.value}
-                      checked={active}
-                      onChange={() => {
-                        setFormat(choice.value)
-                        clearError("options")
-                      }}
-                      className="h-4 w-4 accent-brand-teal"
-                    />
-                    <span className="font-medium">{choice.label}</span>
-                  </label>
-                )
-              })}
+        <div className={HERO_CARD}>
+          <form id="pulse-ask-form" onSubmit={submit} className="flex flex-col gap-4" noValidate>
+            <div className="flex flex-col gap-2">
+              <label htmlFor="pulse-question" className="text-sm font-medium text-slate-200">
+                Your question
+              </label>
+              <textarea
+                ref={questionRef}
+                id="pulse-question"
+                value={text}
+                onChange={(e) => {
+                  setText(e.target.value)
+                  clearError("length")
+                }}
+                maxLength={MAX_LEN}
+                rows={3}
+                aria-describedby="pulse-question-counter"
+                aria-invalid={error === "length"}
+                placeholder="What would you ask every Global Mobility leader in the room?"
+                className={cn(FIELD, "w-full resize-y px-4 py-3")}
+              />
+              <p
+                id="pulse-question-counter"
+                aria-live="polite"
+                className={cn("text-xs tabular-nums", error === "length" ? "text-amber-300" : "text-slate-400")}
+              >
+                {len}/{MAX_LEN}
+                {error === "length" && ` · Questions need ${MIN_LEN} to ${MAX_LEN} characters.`}
+              </p>
             </div>
 
-            <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={suggestAnswers}
-                  disabled={!canSuggest}
-                  aria-describedby="pulse-suggest-help"
-                  className="gap-2 border-brand-teal/40 bg-transparent text-brand-teal hover:bg-brand-teal/10 hover:text-brand-teal"
-                >
-                  {suggesting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                  {suggesting ? "Drafting..." : suggestCount > 0 ? "Suggest again" : "Suggest answers"}
-                </Button>
-                <p id="pulse-suggest-help" className="text-xs text-slate-400">
-                  {suggestLimitReached
-                    ? "Edit the answers above or write your own."
-                    : "Not sure what the answers should be? CBIQ can draft them for you to edit."}
-                </p>
+            <fieldset className="flex flex-col gap-3">
+              <legend className="mb-2 text-sm font-medium text-slate-200">Answer options</legend>
+              <div role="radiogroup" className="grid gap-2 sm:grid-cols-2">
+                {(
+                  [
+                    { value: "quick", label: "Yes / No / Not sure" },
+                    { value: "custom", label: "Write my own answers" },
+                  ] as const
+                ).map((choice) => {
+                  const active = format === choice.value
+                  return (
+                    <label
+                      key={choice.value}
+                      className={cn(
+                        premiumOptionClass(active),
+                        "flex cursor-pointer items-center gap-3 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand-teal",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="pulse-format"
+                        value={choice.value}
+                        checked={active}
+                        onChange={() => {
+                          setFormat(choice.value)
+                          clearError("options")
+                        }}
+                        className="h-4 w-4 accent-brand-teal"
+                      />
+                      <span className="font-medium">{choice.label}</span>
+                    </label>
+                  )
+                })}
               </div>
 
-              {pendingSuggestion && (
-                <div
-                  role="status"
-                  className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-700/60 bg-brand-navy/40 px-4 py-3"
-                >
-                  <p className="mr-auto text-sm text-slate-200">Replace the answers you wrote with CBIQ&apos;s draft?</p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => applySuggestion(pendingSuggestion)}
-                    className="bg-brand-teal font-semibold text-brand-navy hover:bg-brand-teal/90"
-                  >
-                    Replace my answers
-                  </Button>
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-3">
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    onClick={() => setPendingSuggestion(null)}
-                    className="border-slate-700/60 bg-transparent text-slate-200 hover:bg-brand-teal/10 hover:text-slate-100"
+                    onClick={suggestAnswers}
+                    disabled={!canSuggest}
+                    aria-describedby="pulse-suggest-help"
+                    className="gap-2 border-brand-teal/40 bg-transparent text-brand-teal hover:bg-brand-teal/10 hover:text-brand-teal"
                   >
-                    Keep mine
+                    {suggesting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                    {suggesting ? "Drafting..." : suggestCount > 0 ? "Suggest again" : "Suggest answers"}
                   </Button>
+                  <p id="pulse-suggest-help" className="text-xs text-slate-400">
+                    {suggestLimitReached
+                      ? "Edit the answers above or write your own."
+                      : "Not sure what the answers should be? CBIQ can draft them for you to edit."}
+                  </p>
                 </div>
-              )}
 
-              {suggestError && (
-                <p role="alert" className="text-xs text-amber-300">
-                  {suggestError}
-                </p>
-              )}
-            </div>
-
-            {format === "quick" ? (
-              <ul className="flex flex-wrap gap-2" aria-label="Answers members will see">
-                {QUICK_OPTIONS.map((o) => (
-                  <li key={o}>
-                    <PremiumChip tone="neutral" className="font-normal">
-                      {o}
-                    </PremiumChip>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {custom.map((value, i) => (
-                  <div key={i} className="flex items-center gap-2">
-                    <label htmlFor={`pulse-option-${i}`} className="sr-only">
-                      Answer {i + 1}
-                    </label>
-                    <input
-                      id={`pulse-option-${i}`}
-                      type="text"
-                      value={value}
-                      maxLength={OPTION_MAX}
-                      onChange={(e) => updateOption(i, e.target.value)}
-                      placeholder={`Answer ${i + 1}`}
-                      aria-invalid={error === "options"}
-                      className={cn(FIELD, "min-w-0 flex-1 px-4 py-2.5")}
-                    />
-                    <span className="w-12 shrink-0 text-right text-xs tabular-nums text-slate-500">
-                      {value.length}/{OPTION_MAX}
-                    </span>
+                {pendingSuggestion && (
+                  <div
+                    role="status"
+                    className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-700/60 bg-brand-navy/40 px-4 py-3"
+                  >
+                    <p className="mr-auto text-sm text-slate-200">
+                      Replace the answers you wrote with CBIQ&apos;s draft?
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => applySuggestion(pendingSuggestion)}
+                      className="bg-brand-teal font-semibold text-brand-navy hover:bg-brand-teal/90"
+                    >
+                      Replace my answers
+                    </Button>
                     <Button
                       type="button"
                       variant="outline"
-                      size="icon"
-                      onClick={() => {
-                        setCustom((rows) => rows.filter((_, idx) => idx !== i))
-                        clearError("options")
-                      }}
-                      disabled={custom.length <= MIN_OPTIONS}
-                      aria-label={`Remove answer ${i + 1}`}
-                      className="shrink-0 border-slate-700/60 bg-transparent text-slate-300 hover:bg-brand-teal/10 hover:text-slate-100"
+                      size="sm"
+                      onClick={() => setPendingSuggestion(null)}
+                      className="border-slate-700/60 bg-transparent text-slate-200 hover:bg-brand-teal/10 hover:text-slate-100"
                     >
-                      <X className="h-4 w-4" aria-hidden="true" />
+                      Keep mine
                     </Button>
                   </div>
-                ))}
-                {custom.length < MAX_OPTIONS && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setCustom((rows) => [...rows, ""])}
-                    className="w-fit text-brand-teal hover:bg-brand-teal/10 hover:text-brand-teal"
-                  >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    Add an answer
-                  </Button>
+                )}
+
+                {suggestError && (
+                  <p role="alert" className="text-xs text-amber-300">
+                    {suggestError}
+                  </p>
                 )}
               </div>
-            )}
 
-            {error === "options" && (
-              <p role="alert" className="text-xs text-amber-300">
-                {`Give ${MIN_OPTIONS} to ${MAX_OPTIONS} different answers, each up to ${OPTION_MAX} characters.`}
-              </p>
-            )}
-          </fieldset>
+              {format === "quick" ? (
+                <ul className="flex flex-wrap gap-2" aria-label="Answers members will see">
+                  {QUICK_OPTIONS.map((o) => (
+                    <li key={o}>
+                      <PremiumChip tone="neutral" className="font-normal">
+                        {o}
+                      </PremiumChip>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {custom.map((value, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <label htmlFor={`pulse-option-${i}`} className="sr-only">
+                        Answer {i + 1}
+                      </label>
+                      <input
+                        id={`pulse-option-${i}`}
+                        type="text"
+                        value={value}
+                        maxLength={OPTION_MAX}
+                        onChange={(e) => updateOption(i, e.target.value)}
+                        placeholder={`Answer ${i + 1}`}
+                        aria-invalid={error === "options"}
+                        className={cn(FIELD, "min-w-0 flex-1 px-4 py-2.5")}
+                      />
+                      <span className="w-12 shrink-0 text-right text-xs tabular-nums text-slate-500">
+                        {value.length}/{OPTION_MAX}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        onClick={() => {
+                          setCustom((rows) => rows.filter((_, idx) => idx !== i))
+                          clearError("options")
+                        }}
+                        disabled={custom.length <= MIN_OPTIONS}
+                        aria-label={`Remove answer ${i + 1}`}
+                        className="shrink-0 border-slate-700/60 bg-transparent text-slate-300 hover:bg-brand-teal/10 hover:text-slate-100"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </div>
+                  ))}
+                  {custom.length < MAX_OPTIONS && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setCustom((rows) => [...rows, ""])}
+                      className="w-fit text-brand-teal hover:bg-brand-teal/10 hover:text-brand-teal"
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      Add an answer
+                    </Button>
+                  )}
+                </div>
+              )}
 
-          <div className="flex flex-wrap items-center justify-end gap-3">
-            {error === "unknown" && (
-              <p role="alert" className="mr-auto text-sm text-amber-300">
-                Your question didn&apos;t go through. Please try again.
-              </p>
-            )}
-            <Button
-              type="submit"
-              disabled={submitting}
-              className="gap-2 bg-brand-teal px-5 font-semibold text-brand-navy hover:bg-brand-teal/90"
-            >
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-              Post question
-            </Button>
-          </div>
-        </form>
+              {error === "options" && (
+                <p role="alert" className="text-xs text-amber-300">
+                  {`Give ${MIN_OPTIONS} to ${MAX_OPTIONS} different answers, each up to ${OPTION_MAX} characters.`}
+                </p>
+              )}
+            </fieldset>
+
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              {error === "unknown" && (
+                <p role="alert" className="mr-auto text-sm text-amber-300">
+                  Your question didn&apos;t go through. Please try again.
+                </p>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={collapse}
+                disabled={submitting}
+                className="text-slate-300 hover:bg-brand-teal/10 hover:text-slate-100"
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={submitting}
+                className="gap-2 bg-brand-teal px-5 font-semibold text-brand-navy hover:bg-brand-teal/90"
+              >
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                Post question
+              </Button>
+            </div>
+          </form>
+          <p className="mt-4 text-xs text-slate-400">{HOUSE_RULES}</p>
+        </div>
       )}
+    </section>
+  )
+}
 
-      <p className="mt-4 text-xs text-slate-400">{HOUSE_RULES}</p>
+function TopLine({ children }: { children: ReactNode }) {
+  return (
+    <p className="rounded-lg border border-slate-700/60 bg-brand-navy/40 px-4 py-3 text-sm text-slate-200">
+      {children}
+    </p>
+  )
+}
+
+function HowItWorks() {
+  const [open, setOpen] = useState(false)
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="pulse-how-it-works"
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-1 rounded text-sm font-medium text-brand-teal hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+      >
+        How it works
+        <ChevronDown className={cn("h-4 w-4 transition-transform", open && "rotate-180")} aria-hidden="true" />
+      </button>
+      {open && (
+        <div id="pulse-how-it-works" className="mt-3">
+          <StepsBand />
+        </div>
+      )}
     </div>
   )
 }
 
+const ARCHIVE_INITIAL = 3
+const ARCHIVE_STEP = 10
+
 function Archive({ items }: { items: PulseArchiveItem[] }) {
+  const [visible, setVisible] = useState(ARCHIVE_INITIAL)
+  const shown = items.slice(0, visible)
   return (
-    <CommunitySection id="pulse-archive-title" title="Previous pulses" info="communityArchive">
+    <CommunitySection id="pulse-archive-title" title="Past questions" info="communityArchive">
       {items.length === 0 ? (
-        <p className={cn(LIST_CARD, "px-5 py-4 text-sm text-slate-400")}>No closed pulses yet.</p>
+        <p className={cn(LIST_CARD, "px-5 py-4 text-sm text-slate-400")}>No past questions yet.</p>
       ) : (
         <ul className={cn(LIST_CARD, "divide-y divide-slate-700/50 px-5")}>
-          {items.map((item) => (
-            <li key={item.id} className="flex items-start justify-between gap-4 py-3.5">
-              <div className="min-w-0">
-                <p className="text-sm leading-relaxed text-slate-100">{item.question}</p>
-                <p className="mt-1 text-xs text-slate-400">
-                  {item.headline
-                    ? `${formatMonth(item.closed_at)} · ${item.answers} answers`
-                    : formatMonth(item.closed_at)}
-                </p>
-              </div>
-              {item.headline ? (
-                <p className="max-w-[45%] shrink-0 text-right text-sm font-semibold text-brand-teal">{item.headline}</p>
-              ) : (
-                <p className="shrink-0 text-right text-sm tabular-nums text-slate-300">{item.answers} answers</p>
-              )}
-            </li>
-          ))}
+          {shown.map((item) => {
+            const month = formatMonth(item.closed_at)
+            const meta = item.headline ? [month, answersLabel(item.answers)].filter(Boolean).join(" · ") : month
+            return (
+              <li key={item.id} className="flex items-start justify-between gap-4 py-3.5">
+                <div className="min-w-0">
+                  <p className="text-sm leading-relaxed text-slate-100">{item.question}</p>
+                  {meta && <p className="mt-1 text-xs text-slate-400">{meta}</p>}
+                </div>
+                {item.headline ? (
+                  <p className="max-w-[45%] shrink-0 text-right text-sm font-semibold text-brand-teal">
+                    {item.headline}
+                  </p>
+                ) : (
+                  <p className="shrink-0 text-right text-sm tabular-nums text-slate-300">
+                    {answersLabel(item.answers)}
+                  </p>
+                )}
+              </li>
+            )
+          })}
         </ul>
       )}
+      {items.length > visible && (
+        <button
+          type="button"
+          onClick={() => setVisible((n) => n + ARCHIVE_STEP)}
+          className="mt-3 rounded text-sm font-medium text-brand-teal hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+        >
+          Show more
+        </button>
+      )}
       <p className="mt-3 text-xs text-slate-400">
-        Every pulse result is aggregated and only published at 10 or more answers.
+        Every result is aggregated and only published at 10 or more answers.
       </p>
     </CommunitySection>
   )
@@ -726,7 +835,10 @@ export function CommunityPanel({
   const live: PulseLive[] = Array.isArray(board.live) ? board.live : []
 
   const answer = async (id: string, option: string) => {
-    const { data, error } = await supabase.rpc("answer_pulse", { p_question_id: id, p_answer: option })
+    const { data, error } = await supabase.rpc("answer_pulse", {
+      p_question_id: id,
+      p_answer: option,
+    })
     if (rpcErrorCode(data, error)) throw new Error("answer_failed")
     await mutate()
   }
@@ -737,22 +849,30 @@ export function CommunityPanel({
       p_options: options,
     })
     const code = rpcErrorCode(data, error)
-    if (!code) await mutate()
+    if (!code) {
+      setPosted(true)
+      await mutate()
+    }
     return code
   }
 
   const liveRef = useRef<HTMLElement>(null)
-  const askRef = useRef<HTMLElement>(null)
   const [highlightId, setHighlightId] = useState<string | null>(null)
+  const [posted, setPosted] = useState(false)
   const handledFocus = useRef<number | null>(null)
+  const ownLive = live.find((q) => q.mine) ?? null
+
+  const showQuestion = (questionId: string | null) => {
+    const target = questionId ? document.getElementById(liveCardDomId(questionId)) : liveRef.current
+    target?.scrollIntoView({ block: "start", behavior: "smooth" })
+    setHighlightId(questionId)
+  }
 
   useEffect(() => {
     if (!focus || handledFocus.current === focus.id) return
     handledFocus.current = focus.id
     const targetId = focus.questionId && live.some((q) => q.id === focus.questionId) ? focus.questionId : null
-    const target = targetId ? document.getElementById(liveCardDomId(targetId)) : liveRef.current
-    target?.scrollIntoView({ block: "start", behavior: "smooth" })
-    setHighlightId(targetId)
+    showQuestion(targetId)
   }, [focus, live])
 
   useEffect(() => {
@@ -761,36 +881,47 @@ export function CommunityPanel({
     return () => window.clearTimeout(timer)
   }, [highlightId])
 
-  const goToAsk = () => {
-    askRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
-    document.getElementById("pulse-question")?.focus({ preventScroll: true })
+  const viewOwn = ownLive ? (
+    <button
+      type="button"
+      onClick={() => showQuestion(ownLive.id)}
+      className="rounded font-medium text-brand-teal hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal"
+    >
+      View your question
+    </button>
+  ) : null
+
+  let top: ReactNode
+  if (posted) {
+    top = (
+      <p
+        role="status"
+        className="rounded-lg border border-brand-teal/30 bg-brand-teal/10 px-4 py-3 text-sm font-medium text-slate-100"
+      >
+        {SUBMITTED} {viewOwn}
+      </p>
+    )
+  } else if (board.can_submit) {
+    top = (
+      <AskCard
+        key={compose?.id ?? 0}
+        onSubmit={submit}
+        draft={compose?.draft ?? null}
+        focusOnMount={Boolean(compose)}
+      />
+    )
+  } else if (ownLive) {
+    top = <TopLine>Your question is live. You can ask another when it closes. {viewOwn}</TopLine>
+  } else {
+    top = <TopLine>{ONE_LIVE}</TopLine>
   }
 
   return (
     <div className="flex flex-col gap-14">
-      <div className="-mb-10 flex justify-end">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={goToAsk}
-          className="border-brand-teal bg-transparent font-semibold text-brand-teal hover:bg-brand-teal/10 hover:text-brand-teal"
-        >
-          Ask your peers a question
-        </Button>
-      </div>
+      {top}
       <LiveFeed items={live} onAnswer={answer} sectionRef={liveRef} highlightId={highlightId} />
       <Archive items={board.archive ?? []} />
-      <CommunitySection id="pulse-ask-title" title="Ask your peers" info="communityAsk" sectionRef={askRef}>
-        <StepsBand />
-        <AskCard
-          key={compose?.id ?? 0}
-          canSubmit={board.can_submit}
-          onSubmit={submit}
-          draft={compose?.draft ?? null}
-          focusOnMount={Boolean(compose)}
-        />
-      </CommunitySection>
+      <HowItWorks />
     </div>
   )
 }

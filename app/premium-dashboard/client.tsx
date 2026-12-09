@@ -2158,11 +2158,14 @@ export function PremiumDashboardClient({
   )
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
-    if (params.get("tab") === "community" && params.get("compose") === "1") {
+    if (params.get("tab") !== "community") return
+    if (params.get("compose") === "1") {
       setCompose({ id: 1 })
       const url = new URL(window.location.href)
       url.searchParams.delete("compose")
       window.history.replaceState(null, "", url.toString())
+    } else {
+      setCommunityFocus({ id: 1 })
     }
   }, [])
   const peerHandoff = useMemo(

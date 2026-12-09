@@ -84,12 +84,12 @@ function WeeklyQuestion({
   live,
   onAnswer,
   communityAvailable,
-  onSelectTab,
+  onCompose,
 }: {
   live: PulseLive | null
   onAnswer: (id: string, option: string) => Promise<void>
   communityAvailable: boolean
-  onSelectTab: (tab: OverviewTarget) => void
+  onCompose: () => void
 }) {
   const [pending, setPending] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
@@ -119,7 +119,7 @@ function WeeklyQuestion({
         <p className={cn(TEXT_SM, BODY, "mt-2")}>
           No question this week.{" "}
           {communityAvailable ? (
-            <button type="button" onClick={() => onSelectTab("community")} className={LINK}>
+            <button type="button" onClick={onCompose} className={LINK}>
               Ask the community one.
             </button>
           ) : (
@@ -579,7 +579,7 @@ export function OverviewPanel({
             live={featured}
             onAnswer={answer}
             communityAvailable={communityAvailable}
-            onSelectTab={onSelectTab}
+            onCompose={onCompose}
           />
         </div>
         <div className="order-5 lg:order-none">
