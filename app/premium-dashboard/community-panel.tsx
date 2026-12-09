@@ -55,6 +55,9 @@ const OPTION_MAX = 60
 const MIN_OPTIONS = 2
 const MAX_OPTIONS = 5
 const QUICK_OPTIONS = ["Yes", "No", "Not sure"]
+const SUGGEST_MIN_LEN = 15
+const SUGGEST_LIMIT = 5
+const SUGGEST_FAILED = "Could not suggest answers. Please write your own."
 
 const STEPS = [
   { title: "You ask", caption: "Post a question with your own answer options. It goes live to members instantly." },
@@ -359,10 +362,53 @@ function AskCard({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
+  const [suggesting, setSuggesting] = useState(false)
+  const [suggestCount, setSuggestCount] = useState(0)
+  const [suggestError, setSuggestError] = useState<string | null>(null)
+  const [pendingSuggestion, setPendingSuggestion] = useState<string[] | null>(null)
   const len = text.trim().length
+  const suggestLimitReached = suggestCount >= SUGGEST_LIMIT
+  const canSuggest = len >= SUGGEST_MIN_LEN && !suggesting && !suggestLimitReached
 
   const clearError = (code: string) => {
     if (error === code) setError(null)
+  }
+
+  const applySuggestion = (options: string[]) => {
+    setCustom(options.slice(0, MAX_OPTIONS).map((o) => o.slice(0, OPTION_MAX)))
+    setFormat("custom")
+    setPendingSuggestion(null)
+    clearError("options")
+  }
+
+  const suggestAnswers = async () => {
+    if (!canSuggest) return
+    setSuggesting(true)
+    setSuggestError(null)
+    setPendingSuggestion(null)
+    try {
+      const res = await fetch("/api/pulse/suggest-options", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question: text.trim() }),
+      })
+      const data: { options?: unknown; error?: unknown } = await res.json().catch(() => ({}))
+      const options = Array.isArray(data.options)
+        ? data.options.filter((o): o is string => typeof o === "string" && o.trim().length > 0)
+        : []
+      if (!res.ok || options.length < MIN_OPTIONS) {
+        setSuggestError(typeof data.error === "string" ? data.error : SUGGEST_FAILED)
+        return
+      }
+      setSuggestCount((n) => n + 1)
+      const hasOwnAnswers = format === "custom" && custom.some((o) => o.trim().length > 0)
+      if (hasOwnAnswers) setPendingSuggestion(options)
+      else applySuggestion(options)
+    } catch {
+      setSuggestError(SUGGEST_FAILED)
+    } finally {
+      setSuggesting(false)
+    }
   }
 
   const updateOption = (index: number, value: string) => {
@@ -482,6 +528,60 @@ function AskCard({
                   </label>
                 )
               })}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={suggestAnswers}
+                  disabled={!canSuggest}
+                  aria-describedby="pulse-suggest-help"
+                  className="gap-2 border-brand-teal/40 bg-transparent text-brand-teal hover:bg-brand-teal/10 hover:text-brand-teal"
+                >
+                  {suggesting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                  {suggesting ? "Drafting..." : suggestCount > 0 ? "Suggest again" : "Suggest answers"}
+                </Button>
+                <p id="pulse-suggest-help" className="text-xs text-slate-400">
+                  {suggestLimitReached
+                    ? "Edit the answers above or write your own."
+                    : "Not sure what the answers should be? CBIQ can draft them for you to edit."}
+                </p>
+              </div>
+
+              {pendingSuggestion && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-700/60 bg-brand-navy/40 px-4 py-3"
+                >
+                  <p className="mr-auto text-sm text-slate-200">Replace the answers you wrote with CBIQ&apos;s draft?</p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => applySuggestion(pendingSuggestion)}
+                    className="bg-brand-teal font-semibold text-brand-navy hover:bg-brand-teal/90"
+                  >
+                    Replace my answers
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPendingSuggestion(null)}
+                    className="border-slate-700/60 bg-transparent text-slate-200 hover:bg-brand-teal/10 hover:text-slate-100"
+                  >
+                    Keep mine
+                  </Button>
+                </div>
+              )}
+
+              {suggestError && (
+                <p role="alert" className="text-xs text-amber-300">
+                  {suggestError}
+                </p>
+              )}
             </div>
 
             {format === "quick" ? (
