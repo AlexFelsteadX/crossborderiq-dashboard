@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from "react"
 import { Loader2, Plus, X } from "lucide-react"
 import type { KeyedMutator } from "swr"
 import type { SupabaseClient } from "@supabase/supabase-js"
@@ -40,6 +40,9 @@ export interface PulseBoard {
 }
 
 export type ComposeRequest = { id: number; draft?: PeerQuestionDraft }
+export type CommunityFocus = { id: number; questionId?: string }
+
+const liveCardDomId = (questionId: string) => `pulse-card-${questionId}`
 
 const HERO_CARD = "rounded-xl border border-primary/20 bg-brand-navy-2/70 p-6 md:p-8 shadow-sm"
 const LIST_CARD = "rounded-xl border border-slate-700/50 bg-brand-navy-2/40"
@@ -116,15 +119,17 @@ function CommunitySection({
   id,
   title,
   info,
+  sectionRef,
   children,
 }: {
   id: string
   title: string
   info: PremiumExplainerId
+  sectionRef?: Ref<HTMLElement>
   children: ReactNode
 }) {
   return (
-    <section aria-labelledby={id}>
+    <section ref={sectionRef} aria-labelledby={id} className="scroll-mt-6">
       <div className="mb-4 flex items-center gap-2">
         <h2 id={id} className="text-xl font-bold text-slate-100">
           {title}
@@ -274,12 +279,16 @@ function LivePulseCard({
 function LiveFeed({
   items,
   onAnswer,
+  sectionRef,
+  highlightId,
 }: {
   items: PulseLive[]
   onAnswer: (id: string, option: string) => Promise<void>
+  sectionRef: Ref<HTMLElement>
+  highlightId: string | null
 }) {
   return (
-    <CommunitySection id="pulse-feed-title" title="Live questions" info="communityFeed">
+    <CommunitySection id="pulse-feed-title" title="Live questions" info="communityFeed" sectionRef={sectionRef}>
       {items.length === 0 ? (
         <div className={cn(LIST_CARD, "p-5")}>
           <PremiumChip>Live</PremiumChip>
@@ -288,7 +297,14 @@ function LiveFeed({
       ) : (
         <ul className="flex flex-col gap-3">
           {items.map((live) => (
-            <li key={live.id}>
+            <li
+              key={live.id}
+              id={liveCardDomId(live.id)}
+              className={cn(
+                "scroll-mt-6 rounded-xl outline-2 outline-offset-2 transition-[outline-color] duration-700",
+                highlightId === live.id ? "outline-brand-teal" : "outline-transparent",
+              )}
+            >
               <LivePulseCard live={live} onAnswer={onAnswer} />
             </li>
           ))}
@@ -597,12 +613,15 @@ export function CommunityPanel({
   supabase,
   mutate,
   compose = null,
+  focus = null,
 }: {
   board: PulseBoard
   supabase: SupabaseClient
   mutate: KeyedMutator<PulseBoard | null>
   /** Set when the member arrives to ask: focuses the ask form and, with a draft, prefills it. */
   compose?: ComposeRequest | null
+  /** Set when the member arrives to read: scrolls to Live questions or to one question's card. */
+  focus?: CommunityFocus | null
 }) {
   const live: PulseLive[] = Array.isArray(board.live) ? board.live : []
 
@@ -622,9 +641,47 @@ export function CommunityPanel({
     return code
   }
 
+  const liveRef = useRef<HTMLElement>(null)
+  const askRef = useRef<HTMLElement>(null)
+  const [highlightId, setHighlightId] = useState<string | null>(null)
+  const handledFocus = useRef<number | null>(null)
+
+  useEffect(() => {
+    if (!focus || handledFocus.current === focus.id) return
+    handledFocus.current = focus.id
+    const targetId = focus.questionId && live.some((q) => q.id === focus.questionId) ? focus.questionId : null
+    const target = targetId ? document.getElementById(liveCardDomId(targetId)) : liveRef.current
+    target?.scrollIntoView({ block: "start", behavior: "smooth" })
+    setHighlightId(targetId)
+  }, [focus, live])
+
+  useEffect(() => {
+    if (!highlightId) return
+    const timer = window.setTimeout(() => setHighlightId(null), 2000)
+    return () => window.clearTimeout(timer)
+  }, [highlightId])
+
+  const goToAsk = () => {
+    askRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+    document.getElementById("pulse-question")?.focus({ preventScroll: true })
+  }
+
   return (
     <div className="flex flex-col gap-14">
-      <CommunitySection id="pulse-ask-title" title="Ask your peers" info="communityAsk">
+      <div className="-mb-10 flex justify-end">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={goToAsk}
+          className="border-brand-teal bg-transparent font-semibold text-brand-teal hover:bg-brand-teal/10 hover:text-brand-teal"
+        >
+          Ask your peers a question
+        </Button>
+      </div>
+      <LiveFeed items={live} onAnswer={answer} sectionRef={liveRef} highlightId={highlightId} />
+      <Archive items={board.archive ?? []} />
+      <CommunitySection id="pulse-ask-title" title="Ask your peers" info="communityAsk" sectionRef={askRef}>
         <StepsBand />
         <AskCard
           key={compose?.id ?? 0}
@@ -634,8 +691,6 @@ export function CommunityPanel({
           focusOnMount={Boolean(compose)}
         />
       </CommunitySection>
-      <LiveFeed items={live} onAnswer={answer} />
-      <Archive items={board.archive ?? []} />
     </div>
   )
 }
