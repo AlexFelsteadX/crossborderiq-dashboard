@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react"
 import Link from "next/link"
 import { 
   TrendingUp, TrendingDown, Minus, ArrowRight, Sparkles,
-  Database, FileText, MessageSquare, Download, Filter, ChevronDown, ChevronRight, ArrowLeft, RotateCcw, Cpu, Triangle, Layers, Lock, User, Check, Loader2
+  Database, FileText, MessageSquare, Download, Filter, ChevronDown, ChevronRight, ArrowLeft, RotateCcw, Cpu, Triangle, Layers, Lock, User, Check, Loader2, History
 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
@@ -1848,21 +1848,26 @@ function RfpPipelinePastSection({ filters, categories }: { filters: DashboardFil
   }
 
   return (
-    <section aria-labelledby="rfp-pipeline-past-heading" className="mt-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section aria-labelledby="rfp-pipeline-past-heading" className="mt-12">
+      {/* The whole bar toggles; the inner button is the keyboard and screen reader control. */}
+      <div
+        onClick={toggle}
+        className="flex w-full cursor-pointer flex-wrap items-start justify-between gap-3 rounded-xl border border-slate-700/50 bg-brand-navy-2/60 px-5 py-4 transition-colors duration-200 hover:border-slate-500"
+      >
         <div className="min-w-0">
           <div className="flex items-center gap-2">
+            <History aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
             <h2
               id="rfp-pipeline-past-heading"
-              className="text-sm font-semibold uppercase tracking-wide text-slate-400"
+              className="text-sm font-semibold uppercase tracking-wide text-primary"
             >
               Recently in market
             </h2>
-            <span className="inline-flex items-center rounded-full border border-slate-600/50 bg-slate-700/30 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-300">
+            <span className="inline-flex items-center rounded-full bg-slate-600 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-100">
               {filtered.length.toLocaleString()}
             </span>
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-slate-500 text-pretty">
+          <p className="mt-1 text-xs leading-relaxed text-slate-300 text-pretty">
             These organizations reported an RFP more than six months ago. Most will have made their decision, so treat
             this as account context, not live opportunities.
           </p>
@@ -1871,17 +1876,19 @@ function RfpPipelinePastSection({ filters, categories }: { filters: DashboardFil
           type="button"
           aria-expanded={open}
           aria-controls="rfp-pipeline-past-list"
-          onClick={toggle}
-          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-600 px-3 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-slate-400 hover:text-slate-100 focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/50"
+          onClick={(e) => {
+            e.stopPropagation()
+            toggle()
+          }}
+          className="inline-flex shrink-0 items-center gap-1 self-center rounded-md px-2 py-1 text-sm font-semibold text-primary transition-colors hover:text-primary/80 focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/50"
         >
           {open ? "Hide" : "Show"}
           <ChevronDown
             aria-hidden="true"
-            className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+            className={`h-4 w-4 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
           />
         </button>
       </div>
-      <div className="mt-3 border-b border-slate-700/50" />
 
       {open && (
         <ul id="rfp-pipeline-past-list" className="mt-4 flex flex-col gap-3">
