@@ -63,6 +63,15 @@ export function unsubscribeLink(email: string): string {
   return `${APP}/pulse/unsubscribe?${params.toString()}`
 }
 
+/**
+ * Same signed e and t as unsubscribeLink, on a route that accepts the RFC 8058
+ * one-click POST. A GET to it redirects to the confirmation page.
+ */
+export function oneClickUnsubscribeLink(email: string): string {
+  const params = new URLSearchParams({ e: encodeEmail(email), t: sign(unsubPayload(email)) })
+  return `${APP}/api/pulse/unsubscribe/one-click?${params.toString()}`
+}
+
 /** Returns the lowercased email when the answer token is valid, otherwise null. */
 export function verifyAnswerToken(questionId: string | null | undefined, emailB64: string | null | undefined, token: string | null | undefined): string | null {
   const email = decodeEmail(emailB64)
