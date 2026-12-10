@@ -1092,7 +1092,9 @@ function DemandColumn({
 
 interface RfpPipelineRow {
   ref: string
-  stage: "RFP active" | "Considering"
+  // Live rows are always "RFP active" or "Considering"; past rows carry the
+  // descriptive stage text from get_rfp_pipeline_past verbatim.
+  stage: string
   region_group: string | null
   hq_country: string | null
   industry_group: string | null
@@ -1769,6 +1771,140 @@ function VendorServicesDialog({
   )
 }
 
+function normalizePipelineRow(r: any, stage: string): RfpPipelineRow {
+  return {
+    ref: String(r.ref ?? ""),
+    stage,
+    region_group: r.region_group ?? null,
+    hq_country: r.hq_country ?? null,
+    industry_group: r.industry_group ?? null,
+    size_band: r.size_band ?? null,
+    outsources: cleanArray(r.outsources),
+    pressures: cleanArray(r.pressures),
+    investing_in: cleanArray(r.investing_in),
+    tech_stack: cleanArray(r.tech_stack),
+    program_state: r.program_state ?? null,
+    ai_stage: r.ai_stage ?? null,
+    moves_band: r.moves_band ?? null,
+    contributed: r.contributed ?? null,
+    contributed_at:
+      typeof r.contributed_at === "string" && r.contributed_at.trim().length > 0 ? r.contributed_at.trim() : null,
+    is_new: r.is_new === true,
+    lt_moves_band: r.lt_moves_band ?? null,
+    trips_band: r.trips_band ?? null,
+    spend_band: r.spend_band ?? null,
+    reporting_line: r.reporting_line ?? null,
+    sub_sector: typeof r.sub_sector === "string" && r.sub_sector.trim().length > 0 ? r.sub_sector.trim() : null,
+  }
+}
+
+const PAST_PIPELINE_OPEN_KEY = "cbiq:rfp-pipeline-past-open"
+
+// Organizations whose RFP signal has timed out. Display only: these rows never
+// reach onRowsLoaded, so no count, tile or score on the page includes them.
+function RfpPipelinePastSection({ filters, categories }: { filters: DashboardFilters; categories: string[] }) {
+  const [supabase] = useState(() => createClient())
+  const [rows, setRows] = useState<RfpPipelineRow[]>([])
+  const [open, setOpen] = useState(false)
+  const [openRef, setOpenRef] = useState<string | null>(null)
+
+  useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(PAST_PIPELINE_OPEN_KEY) === "1") setOpen(true)
+    } catch {}
+  }, [])
+
+  useEffect(() => {
+    let cancelled = false
+    supabase.rpc("get_rfp_pipeline_past").then(({ data }) => {
+      if (cancelled) return
+      setRows(
+        Array.isArray(data)
+          ? (data as any[]).map((r) => ({
+              ...normalizePipelineRow(r, typeof r.stage === "string" ? r.stage : ""),
+              is_new: false,
+            }))
+          : [],
+      )
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [supabase])
+
+  // Keeps RPC order; filters subset without re-sorting.
+  const filtered = useMemo(() => rows.filter((r) => pipelineRowMatches(r, filters)), [rows, filters])
+
+  if (filtered.length === 0) return null
+
+  const toggle = () => {
+    setOpen((prev) => {
+      const next = !prev
+      try {
+        window.sessionStorage.setItem(PAST_PIPELINE_OPEN_KEY, next ? "1" : "0")
+      } catch {}
+      return next
+    })
+  }
+
+  return (
+    <section aria-labelledby="rfp-pipeline-past-heading" className="mt-8">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <h2
+              id="rfp-pipeline-past-heading"
+              className="text-sm font-semibold uppercase tracking-wide text-slate-400"
+            >
+              Recently in market
+            </h2>
+            <span className="inline-flex items-center rounded-full border border-slate-600/50 bg-slate-700/30 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-slate-300">
+              {filtered.length.toLocaleString()}
+            </span>
+          </div>
+          <p className="mt-1 text-xs leading-relaxed text-slate-500 text-pretty">
+            These organizations reported an RFP more than six months ago. Most will have made their decision, so treat
+            this as account context, not live opportunities.
+          </p>
+        </div>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls="rfp-pipeline-past-list"
+          onClick={toggle}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-600 px-3 py-1 text-xs font-medium text-slate-300 transition-colors hover:border-slate-400 hover:text-slate-100 focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/50"
+        >
+          {open ? "Hide" : "Show"}
+          <ChevronDown
+            aria-hidden="true"
+            className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          />
+        </button>
+      </div>
+      <div className="mt-3 border-b border-slate-700/50" />
+
+      {open && (
+        <ul id="rfp-pipeline-past-list" className="mt-4 flex flex-col gap-3">
+          {filtered.map((r) => {
+            const isOpen = openRef === r.ref
+            return (
+              <li
+                key={r.ref}
+                onClick={() => setOpenRef((cur) => (cur === r.ref ? null : r.ref))}
+                className={`cursor-pointer rounded-xl border border-slate-700/40 border-l-[3px] border-l-slate-600 bg-brand-navy-2/30 p-4 opacity-80 transition-colors duration-200 hover:opacity-100 ${
+                  isOpen ? "opacity-100" : ""
+                }`}
+              >
+                <RfpPipelineOrg row={r} open={isOpen} signals={rowSignals(r, categories)} past />
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 function RfpPipelinePanel({
   filters,
   categories,
@@ -1820,35 +1956,9 @@ function RfpPipelinePanel({
         ),
       )
       const norm: RfpPipelineRow[] = Array.isArray(data)
-        ? (data as any[]).map((r) => ({
-            ref: String(r.ref ?? ""),
-            stage: r.stage === "RFP active" ? "RFP active" : "Considering",
-            region_group: r.region_group ?? null,
-            hq_country: r.hq_country ?? null,
-            industry_group: r.industry_group ?? null,
-            size_band: r.size_band ?? null,
-            outsources: cleanArray(r.outsources),
-            pressures: cleanArray(r.pressures),
-            investing_in: cleanArray(r.investing_in),
-            tech_stack: cleanArray(r.tech_stack),
-            program_state: r.program_state ?? null,
-            ai_stage: r.ai_stage ?? null,
-            moves_band: r.moves_band ?? null,
-            contributed: r.contributed ?? null,
-            contributed_at:
-              typeof r.contributed_at === "string" && r.contributed_at.trim().length > 0
-                ? r.contributed_at.trim()
-                : null,
-            is_new: r.is_new === true,
-            lt_moves_band: r.lt_moves_band ?? null,
-            trips_band: r.trips_band ?? null,
-            spend_band: r.spend_band ?? null,
-            reporting_line: r.reporting_line ?? null,
-            sub_sector:
-              typeof r.sub_sector === "string" && r.sub_sector.trim().length > 0
-                ? r.sub_sector.trim()
-                : null,
-          }))
+        ? (data as any[]).map((r) =>
+            normalizePipelineRow(r, r.stage === "RFP active" ? "RFP active" : "Considering"),
+          )
         : []
       setRows(norm)
       setLoading(false)
@@ -2146,14 +2256,16 @@ function RfpPipelineOrg({
   row,
   open,
   signals,
-  requested,
+  requested = false,
   onRequest,
+  past = false,
 }: {
   row: RfpPipelineRow
   open: boolean
   signals: RowSignal[]
-  requested: boolean
-  onRequest: () => void
+  requested?: boolean
+  onRequest?: () => void
+  past?: boolean
 }) {
   const detailsId = `pipeline-details-${row.ref}`
   const title = row.sub_sector
@@ -2190,7 +2302,7 @@ function RfpPipelineOrg({
               <User className="h-5 w-5" />
             </span>
             <div className="min-w-0">
-              <p className="text-sm font-semibold text-slate-100 text-pretty">{title}</p>
+              <p className={`text-sm font-semibold text-pretty ${past ? "text-slate-300" : "text-slate-100"}`}>{title}</p>
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400">
                 {metaParts.length > 0 && <span>{metaParts.join(" · ")}</span>}
                 {row.reporting_line && (
@@ -2202,7 +2314,7 @@ function RfpPipelineOrg({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {row.is_new && (
+            {row.is_new && !past && (
               <span className="inline-flex shrink-0 items-center rounded-full border border-blue-500/40 bg-blue-500/10 px-2.5 py-1 text-xs font-medium text-blue-300">
                 New
               </span>
@@ -2214,7 +2326,9 @@ function RfpPipelineOrg({
             )}
             <span
               className={
-                isActive
+                past
+                  ? "inline-flex shrink-0 items-center rounded-full border border-slate-600/60 bg-slate-700/30 px-2.5 py-1 text-xs font-medium text-slate-400"
+                  : isActive
                   ? "inline-flex shrink-0 items-center rounded-full border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-xs font-medium text-red-300"
                   : "inline-flex shrink-0 items-center rounded-full border border-primary/40 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary"
               }
@@ -2266,6 +2380,7 @@ function RfpPipelineOrg({
             </div>
           )}
           <RfpPipelineOrgDetails row={row} />
+          {!past && onRequest && (
           <div className="mt-4" onClick={(e) => e.stopPropagation()}>
             {requested ? (
               <Button
@@ -2289,6 +2404,7 @@ function RfpPipelineOrg({
               </Button>
             )}
           </div>
+          )}
         </div>
       )}
     </div>
@@ -3652,6 +3768,7 @@ export function VendorPremiumDashboardClient() {
                 isFiltered={isFiltered}
                 onRowsLoaded={handlePipelineRows}
               />
+              <RfpPipelinePastSection filters={dashboardFilters} categories={vendorCategories} />
             </div>
           </div>
         )}
