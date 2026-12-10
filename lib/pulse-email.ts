@@ -43,9 +43,11 @@ const SPACER_ROW = `<tr><td height="10" style="height:10px;font-size:10px;line-h
 export function buildPulseEmail(question: PulseQuestionRow, email: string): BatchEmail {
   const unsubUrl = unsubscribeLink(email)
   const oneClickUrl = oneClickUnsubscribeLink(email)
-  const askedBy = question.submitter_industry
-    ? `Asked by a Global Mobility leader in ${escapeHtml(question.submitter_industry)}`
-    : "Asked by a Global Mobility leader"
+  const askedBy = !question.has_submitter
+    ? "A question Global Mobility leaders are asking"
+    : question.submitter_industry
+      ? `Asked by a Global Mobility leader in ${escapeHtml(question.submitter_industry)}`
+      : "Asked by a Global Mobility leader"
 
   const buttonRows = question.options
     .map((option, index) => answerButton(answerLink(question.id, email, index), option))

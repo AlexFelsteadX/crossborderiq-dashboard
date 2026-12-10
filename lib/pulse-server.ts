@@ -13,6 +13,7 @@ export interface PulseQuestionRow {
   question: string
   options: string[]
   submitter_industry: string | null
+  has_submitter: boolean
 }
 
 export function toOptions(raw: unknown): string[] {
@@ -28,19 +29,22 @@ export function toOptions(raw: unknown): string[] {
   return []
 }
 
-export const PULSE_QUESTION_COLUMNS = "id,question_text,options,submitter_industry"
+export const PULSE_QUESTION_COLUMNS = "id,question_text,options,submitter_industry,submitted_by_email"
 
+// The submitter's address is reduced to a boolean so it never travels with the question row.
 export function toPulseQuestionRow(data: {
   id: string
   question_text: string
   options: unknown
   submitter_industry: string | null
+  submitted_by_email?: string | null
 }): PulseQuestionRow {
   return {
     id: data.id,
     question: data.question_text,
     options: toOptions(data.options),
     submitter_industry: data.submitter_industry ?? null,
+    has_submitter: !!data.submitted_by_email?.trim(),
   }
 }
 

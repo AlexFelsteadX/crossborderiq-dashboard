@@ -14,10 +14,53 @@ export const maxDuration = 300
 type Admin = ReturnType<typeof createPulseAdminClient>
 type WeeklyOutcome = { status: number; body: Record<string, unknown> }
 
+// Promotes at most one scheduled question per email_send_on date (earliest created_at wins).
+// A failure here is logged and the send continues with whatever is already live.
+async function promoteScheduledQuestions(admin: Admin, todayUtc: string): Promise<void> {
+  const { data: due, error: dueError } = await admin
+    .from("pulse_questions")
+    .select("id,email_send_on,created_at")
+    .eq("status", "scheduled")
+    .lte("email_send_on", todayUtc)
+    .order("email_send_on", { ascending: true })
+    .order("created_at", { ascending: true })
+
+  if (dueError) {
+    console.error("[v0] pulse-weekly scheduled lookup failed:", dueError.message)
+    return
+  }
+
+  const firstPerDay = new Map<string, string>()
+  for (const row of (due ?? []) as Array<{ id: string; email_send_on: string | null }>) {
+    if (row.email_send_on && !firstPerDay.has(row.email_send_on)) firstPerDay.set(row.email_send_on, row.id)
+  }
+  const ids = [...firstPerDay.values()]
+  if (ids.length === 0) {
+    console.log("[v0] pulse-weekly promoted=0")
+    return
+  }
+
+  const { data: promoted, error: promoteError } = await admin
+    .from("pulse_questions")
+    .update({ status: "live" })
+    .in("id", ids)
+    .eq("status", "scheduled")
+    .select("id")
+
+  if (promoteError) {
+    console.error("[v0] pulse-weekly promote failed:", promoteError.message)
+    return
+  }
+  const promotedIds = (promoted ?? []).map((row: { id: string }) => row.id)
+  console.log(`[v0] pulse-weekly promoted=${promotedIds.length} ids=${promotedIds.join(",")}`)
+}
+
 async function sendWeeklyQuestion(admin: Admin): Promise<WeeklyOutcome> {
   const now = new Date()
   const nowIso = now.toISOString()
   const todayUtc = nowIso.slice(0, 10)
+
+  await promoteScheduledQuestions(admin, todayUtc)
 
   const { data: candidate, error: findError } = await admin
     .from("pulse_questions")
