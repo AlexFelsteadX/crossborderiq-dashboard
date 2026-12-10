@@ -1,6 +1,6 @@
 import "server-only"
 import { sendEmailBatch, type BatchEmail } from "@/lib/email"
-import { answerLink, unsubscribeLink } from "@/lib/pulse-links"
+import { answerLink, oneClickUnsubscribeLink, unsubscribeLink } from "@/lib/pulse-links"
 import type { PulseQuestionRow } from "@/lib/pulse-server"
 
 const APP = process.env.NEXT_PUBLIC_APP_URL ?? "https://www.cbiq.ai"
@@ -42,6 +42,7 @@ const SPACER_ROW = `<tr><td height="10" style="height:10px;font-size:10px;line-h
 
 export function buildPulseEmail(question: PulseQuestionRow, email: string): BatchEmail {
   const unsubUrl = unsubscribeLink(email)
+  const oneClickUrl = oneClickUnsubscribeLink(email)
   const askedBy = question.submitter_industry
     ? `Asked by a Global Mobility leader in ${escapeHtml(question.submitter_industry)}`
     : "Asked by a Global Mobility leader"
@@ -117,7 +118,7 @@ export function buildPulseEmail(question: PulseQuestionRow, email: string): Batc
                 <td style="padding:24px 0 0;font-family:${FONT};${NO_HYPHEN}font-size:16px;line-height:1.5;color:${TEXT};"><strong>Have a question of your own?</strong> Ask the community and get answers from your peers. <a href="${ASK_URL}" target="_blank" style="color:${TEAL_DARK};font-weight:bold;text-decoration:underline;">Ask a question</a></td>
               </tr>
               <tr>
-                <td style="padding:32px 0 0;font-family:${FONT};${NO_HYPHEN}font-size:12px;line-height:1.5;color:${MUTED};">You are receiving this because you are a CBIQ member. CBIQ is brought to you by the team behind Global Mobility Executive (GME). <a href="${unsubUrl}" target="_blank" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a></td>
+                <td style="padding:32px 0 0;font-family:${FONT};${NO_HYPHEN}font-size:12px;line-height:1.5;color:${MUTED};">You are receiving this because you are a CBIQ member or have contributed to the CBIQ benchmark through Global Mobility Executive (GME). <a href="${unsubUrl}" target="_blank" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a></td>
               </tr>
             </table>
           </td>
@@ -135,7 +136,10 @@ export function buildPulseEmail(question: PulseQuestionRow, email: string): Batc
     to: email,
     subject: SUBJECT,
     html,
-    headers: { "List-Unsubscribe": `<${unsubUrl}>` },
+    headers: {
+      "List-Unsubscribe": `<${oneClickUrl}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    },
   }
 }
 
@@ -202,6 +206,7 @@ export function buildPulseResultsEmail(
   subjectPrefix = "",
 ): BatchEmail {
   const unsubUrl = unsubscribeLink(recipient.email)
+  const oneClickUrl = oneClickUnsubscribeLink(recipient.email)
   const subject = subjectPrefix ? `${subjectPrefix} ${RESULTS_SUBJECT}` : RESULTS_SUBJECT
   const rows = data.options
     .map((option) => resultRow(option, percentOf(Number(data.results[option]) || 0, data.answer_count), option === recipient.answer))
@@ -275,7 +280,7 @@ export function buildPulseResultsEmail(
                 <td style="padding:24px 0 0;font-family:${FONT};${NO_HYPHEN}font-size:16px;line-height:1.5;color:${TEXT};"><strong>Have a question of your own?</strong> Ask the community and get answers from your peers. <a href="${ASK_URL}" target="_blank" style="color:${TEAL_DARK};font-weight:bold;text-decoration:underline;">Ask a question</a></td>
               </tr>
               <tr>
-                <td style="padding:32px 0 0;font-family:${FONT};${NO_HYPHEN}font-size:12px;line-height:1.5;color:${MUTED};">You are receiving this because you answered a question on CBIQ. CBIQ is brought to you by the team behind Global Mobility Executive (GME). <a href="${unsubUrl}" target="_blank" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a></td>
+                <td style="padding:32px 0 0;font-family:${FONT};${NO_HYPHEN}font-size:12px;line-height:1.5;color:${MUTED};">You are receiving this because you are a CBIQ member or have contributed to the CBIQ benchmark through Global Mobility Executive (GME). <a href="${unsubUrl}" target="_blank" style="color:${MUTED};text-decoration:underline;">Unsubscribe</a></td>
               </tr>
             </table>
           </td>
@@ -293,7 +298,10 @@ export function buildPulseResultsEmail(
     to: recipient.email,
     subject,
     html,
-    headers: { "List-Unsubscribe": `<${unsubUrl}>` },
+    headers: {
+      "List-Unsubscribe": `<${oneClickUrl}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    },
   }
 }
 
