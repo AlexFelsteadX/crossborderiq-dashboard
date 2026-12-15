@@ -111,7 +111,7 @@ function AnswerSummary({ result, email }: { result: AnswerResult; email: string 
         </p>
       )}
 
-      <AskTheMarket email={email} />
+      <AskTheMarket email={email} weeklyQuestion={result.question} />
     </PulseCard>
   )
 }
