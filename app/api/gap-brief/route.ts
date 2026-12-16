@@ -5,8 +5,7 @@ import { createClient } from "@/lib/supabase/server"
 import {
   BRIEF_MAX_GAPS,
   BRIEF_MAX_WORDS,
-  NEXT_LABEL,
-  WHERE_LABEL,
+  BRIEF_NEXT_STEP_MAX_WORDS,
   countWords,
   moreGapsLine,
   validateBrief,
@@ -25,36 +24,34 @@ export const dynamic = "force-dynamic"
 
 const MODEL = "anthropic/claude-sonnet-4.6"
 
-const SYSTEM_PROMPT = `You are CBIQ's insights writer. You write a short, structured brief for a Global Mobility leader about how their program compares with peers.
+const SYSTEM_PROMPT = `You are CBIQ's insights writer. You write short, practical first steps for a Global Mobility leader, based on the gaps between their program and peers. The figures are already shown to the reader on cards above your text, so you do not repeat them.
 
 Figures:
-- Use only the figures in the gaps array of the input JSON. Never invent, recalculate, round, or extrapolate a number.
-- Do not cite any other benchmark figure, including investment, pressure, expectation, or technology figures, even if they appear in the input.
+- Never write a number in a next step.
+- The headline may only use total_gaps and any number inside headline_peer_label.
 - Never mention any organization by name.
 
 Voice:
 - Address the reader as "you" and "your program". Never write "this program".
-- Do not describe or guess what the reader's program is doing, why they gave an answer or rating, or what a rating means or suggests. State the rating or answer and the peer figure only.
-- Plain words. Do not use: transactional, posture, headroom, leverage, strategic value, operational layer, positioned.
+- Do not describe or guess what the reader's program is doing, why they gave an answer or rating, or what a rating means or suggests.
+- Plain words. Do not use: transactional, posture, headroom, leverage, strategic value, operational layer, positioned, free.
 - US English. No em dashes. "Global Mobility" capitalized. Plain text in every field: no markdown, no asterisks, no labels.
 
 Return:
-- headline: one sentence of 20 words or fewer saying how many gaps there are (total_gaps) and against which peer group (headline_peer_label).
-- blocks: exactly one entry per item in the gaps array, in the order given.
+- headline: one sentence of 20 words or fewer saying how many gaps your program has (total_gaps) and against which peer group (headline_peer_label).
+- steps: exactly one entry per item in the gaps array, in the order given.
   - gap: that gap's dimension, copied exactly.
-  - where_you_stand: ONE sentence of 22 words or fewer stating your position and the peer figure from that gap only.
-  - next_step: ONE sentence of 16 words or fewer giving a practical first action you could take this quarter. No numbers. No claims about what peers or other organizations do. Write it plainly as a suggested first step.
+  - next_step: ONE sentence of ${BRIEF_NEXT_STEP_MAX_WORDS} words or fewer giving a practical first action you could take this quarter for that gap. No numbers. No claims about what peers or other organizations do. Write it plainly as a suggested first step.
 
-The headline, every where_you_stand and every next_step together must total no more than word_budget words. Write nothing else: no scene-setting, no closing, no summary.`
+The headline and every next_step together must total no more than word_budget words. Write nothing else: no scene-setting, no closing, no summary.`
 
-const BRIEF_WORD_MARGIN = 15
+const BRIEF_WORD_MARGIN = 10
 
 const BRIEF_SCHEMA = z.object({
   headline: z.string(),
-  blocks: z.array(
+  steps: z.array(
     z.object({
       gap: z.string(),
-      where_you_stand: z.string(),
       next_step: z.string(),
     }),
   ),
@@ -62,7 +59,7 @@ const BRIEF_SCHEMA = z.object({
 
 // Bump to invalidate every previously cached brief when the prompt or payload
 // contract changes.
-const BRIEF_CACHE_VERSION = "v4"
+const BRIEF_CACHE_VERSION = "v5"
 
 // Best-effort per-instance cache: brief is kept until the user's answers or the
 // peer pool watermark changes (spec section 3).
@@ -174,8 +171,7 @@ export async function GET() {
       const briefGaps = allGaps.slice(0, BRIEF_MAX_GAPS)
       const moreGaps = allGaps.length - briefGaps.length
       const fixedWords =
-        briefGaps.reduce((n, g) => n + countWords(g.dimension) + countWords(WHERE_LABEL) + countWords(NEXT_LABEL), 0) +
-        countWords(moreGapsLine(moreGaps) ?? "")
+        briefGaps.reduce((n, g) => n + countWords(g.dimension), 0) + countWords(moreGapsLine(moreGaps) ?? "")
       const payload = {
         total_gaps: allGaps.length,
         headline_peer_label: peerLabel,
@@ -205,10 +201,9 @@ export async function GET() {
           const candidate: StructuredBrief = {
             headline: output.headline.trim(),
             // Gap names come from the engine, not the model, so they always match the cards.
-            blocks: output.blocks.slice(0, briefGaps.length).map((b, i) => ({
-              gap: briefGaps[i]?.dimension ?? b.gap,
-              where_you_stand: b.where_you_stand.trim(),
-              next_step: b.next_step.trim(),
+            steps: output.steps.slice(0, briefGaps.length).map((s, i) => ({
+              gap: briefGaps[i]?.dimension ?? s.gap,
+              next_step: s.next_step.trim(),
             })),
             moreGaps,
           }
