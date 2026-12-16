@@ -5,7 +5,7 @@ import { createPortal } from "react-dom"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import Link from "next/link"
-import { ArrowUp, FileSearch, Lock, MessageSquareText, RotateCcw, X } from "lucide-react"
+import { ArrowUp, FileSearch, Lock, MessageSquareText, RotateCcw, X, type LucideIcon } from "lucide-react"
 import { UNLOCK_HREF, UNLOCK_LINE } from "@/components/dashboard/locked-panel"
 import { ASK_INPUT_LABEL as INLINE_INPUT_LABEL, useRotatingExample } from "@/components/dashboard/use-rotating-example"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -80,13 +80,15 @@ export interface InlineChatOptions {
   examples: readonly string[]
   /** Starter chips shown under the inline input until the first question. */
   starters: readonly string[]
+  /** Leading icons for the hero starter chips, matched to `starters` by position. */
+  starterIcons?: readonly LucideIcon[]
   /** "hero" renders the inline chat as a full-width, centered chat. Omit for the original inline layout. */
   variant?: "hero"
 }
 
-const HERO_HEADING = "What do you want to know about Global Mobility programs?"
-const HERO_LINE = "Every answer comes from the benchmark, with the number of responses behind it."
+const HERO_LINE = "See what other Global Mobility programs do. Every figure shows how many leaders are behind it."
 const HERO_FOLLOW_UP_PLACEHOLDER = "Ask a follow-up"
+const HERO_ROTATE_MS = 4000
 
 
 const PEER_BLOCKED_LINE = "You already have a live question in the Community. You can ask another when it closes."
@@ -754,6 +756,7 @@ export function AskCbiq({
   const inlineExample = useRotatingExample(
     inline?.examples,
     Boolean(inlineHost) && !inlineFocused && input === "" && !streaming && !locked && !usedUp,
+    inline?.variant === "hero" ? HERO_ROTATE_MS : undefined,
   )
 
   const renderAssistantBody = (m: ChatMessage, idPrefix: string) => (
@@ -850,7 +853,7 @@ export function AskCbiq({
       {messages.map((m) =>
         m.role === "user" ? (
           <li key={m.id} className="flex justify-end">
-            <div className="max-w-[85%] whitespace-pre-wrap rounded-3xl bg-slate-700/60 px-5 py-3 text-[15px] leading-7 text-slate-100">
+            <div className="max-w-[85%] whitespace-pre-wrap rounded-3xl rounded-br-md border border-slate-700/50 bg-brand-navy-2 px-5 py-3 text-[15px] leading-7 text-slate-100 shadow-[0_4px_16px_rgb(0_0_0/0.25)]">
               {m.content}
             </div>
           </li>
@@ -858,16 +861,16 @@ export function AskCbiq({
           <li key={m.id} className="flex items-start gap-3">
             <span
               aria-hidden="true"
-              className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-600 bg-brand-navy-3 text-xs font-bold tracking-tight text-slate-100"
+              className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand-teal/40 bg-brand-navy-2 text-xs font-bold tracking-tight text-brand-teal"
             >
               IQ
             </span>
             <span className="sr-only">CBIQ:</span>
             <div
-              className={`min-w-0 flex-1 text-[15px] leading-7 ${
+              className={`min-w-0 flex-1 rounded-2xl rounded-tl-md border px-5 py-4 text-[15px] leading-7 ${
                 m.status === "error"
-                  ? "rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-red-200"
-                  : "pt-0.5 text-slate-200"
+                  ? "border-red-500/30 bg-red-500/10 text-red-200"
+                  : "border-slate-700/60 bg-brand-navy-1 text-slate-200 shadow-[0_8px_24px_rgb(0_0_0/0.3)]"
               }`}
             >
               {renderAssistantBody(m, idPrefix)}
@@ -1118,11 +1121,15 @@ export function AskCbiq({
   const heroBody = inline ? (
     <div className="flex flex-col gap-6">
       {!hasMessages && (
-        <div className="mx-auto flex max-w-[720px] flex-col items-center gap-3 text-center">
-          <h2 className="text-balance text-2xl font-semibold leading-tight tracking-tight text-slate-100 sm:text-[32px]">
-            {HERO_HEADING}
+        <div className="mx-auto flex max-w-[720px] flex-col items-center gap-4 text-center">
+          <span className="inline-flex items-center gap-2 rounded-full border border-brand-teal/30 bg-brand-teal/10 px-3 py-1 text-xs font-medium leading-5 text-slate-100">
+            <span className="h-2 w-2 rounded-full bg-brand-teal" aria-hidden="true" />
+            Live benchmark
+          </span>
+          <h2 className="text-balance text-4xl font-bold leading-tight tracking-tight text-slate-100 sm:text-5xl">
+            Ask <span className="text-brand-teal">CBIQ</span>
           </h2>
-          <p className="text-pretty text-base leading-relaxed text-slate-300">{HERO_LINE}</p>
+          <p className="max-w-[560px] text-pretty text-base leading-relaxed text-slate-300">{HERO_LINE}</p>
         </div>
       )}
 
@@ -1152,7 +1159,7 @@ export function AskCbiq({
               void send(input, messages)
             }}
           >
-            <div className="flex items-end gap-2 rounded-[28px] border border-slate-600 bg-brand-navy-3 py-2 pl-5 pr-2 transition-colors focus-within:border-brand-teal/70">
+            <div className="flex items-end gap-2 rounded-[30px] border border-brand-teal/30 bg-brand-navy-1 py-2.5 pl-6 pr-2.5 shadow-[0_10px_30px_rgb(0_0_0/0.35)] transition-[border-color,box-shadow] duration-200 focus-within:border-brand-teal/80 focus-within:shadow-[0_0_0_4px_rgb(var(--brand-teal-rgb)/0.15),0_10px_30px_rgb(0_0_0/0.35)] motion-reduce:transition-none">
               <label htmlFor="ask-cbiq-hero-input" className="sr-only">
                 {INLINE_INPUT_LABEL}
               </label>
@@ -1186,8 +1193,8 @@ export function AskCbiq({
                 type="submit"
                 disabled={streaming || remaining === 0}
                 aria-label="Send question"
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy-3 disabled:cursor-not-allowed disabled:opacity-50 ${
-                  input.trim() ? "bg-brand-teal text-brand-navy hover:bg-brand-teal/90" : "bg-slate-700 text-slate-300"
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-brand-navy transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy-1 disabled:cursor-not-allowed disabled:opacity-50 ${
+                  input.trim() ? "bg-brand-teal hover:bg-brand-teal/90" : "bg-brand-teal/40"
                 }`}
               >
                 <ArrowUp className="h-5 w-5" aria-hidden="true" />
@@ -1205,22 +1212,24 @@ export function AskCbiq({
       </div>
 
       {!hasMessages && !locked && !usedUp && inline.starters.length > 0 && (
-        <div className="mx-auto flex w-full max-w-[720px] flex-col items-center gap-3">
-          <p className="text-xs font-medium uppercase tracking-wider text-slate-300">Try asking</p>
-          <div className="flex flex-wrap justify-center gap-2">
-            {inline.starters.map((q) => (
-              <button
-                key={q}
-                type="button"
-                onClick={() => void send(q, messages)}
-                disabled={streaming || remaining === 0}
-                className="rounded-full border border-slate-600 px-4 py-2 text-left text-sm text-slate-200 transition-colors hover:border-brand-teal hover:text-brand-teal focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal/70 disabled:opacity-50"
-              >
-                {q}
-              </button>
-            ))}
-          </div>
-        </div>
+        <ul aria-label="Suggested questions" className="mx-auto flex w-full max-w-[960px] flex-wrap justify-center gap-2 lg:grid lg:grid-cols-3 lg:gap-3">
+          {inline.starters.map((q, i) => {
+            const Icon = inline.starterIcons?.[i]
+            return (
+              <li key={q} className="flex">
+                <button
+                  type="button"
+                  onClick={() => void send(q, messages)}
+                  disabled={streaming || remaining === 0}
+                  className="flex w-full items-center gap-2.5 rounded-2xl border border-slate-700/70 bg-brand-navy-2 px-4 py-2.5 text-left text-sm leading-5 text-slate-200 shadow-[0_4px_12px_rgb(0_0_0/0.2)] transition-[border-color,transform,color] duration-200 hover:-translate-y-px hover:border-brand-teal hover:text-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal/70 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                >
+                  {Icon && <Icon className="h-4 w-4 shrink-0 text-brand-teal" aria-hidden="true" />}
+                  <span className="text-pretty">{q}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
       )}
 
       {showCustomAnalysis && (

@@ -43,7 +43,7 @@ import { YourScorePanel, type ExploreTarget, type MySummary } from "./your-score
 import { CommunityPanel, type CommunityFocus, type ComposeRequest, type PulseBoard } from "./community-panel"
 import type { PeerQuestionDraft } from "@/lib/ask-cbiq-signals"
 import { hasPendingAsk, takePendingAsk } from "@/lib/pulse-handoff"
-import { OVERVIEW_ASK_EXAMPLES, OVERVIEW_STARTER_QUESTIONS, OverviewPanel } from "./overview-panel"
+import { OVERVIEW_ASK_EXAMPLES, OVERVIEW_STARTER_ICONS, OVERVIEW_STARTER_QUESTIONS, OverviewPanel } from "./overview-panel"
 
 type DashboardTab = "overview" | "score" | "trends" | "explore" | "community"
 
@@ -2556,6 +2556,7 @@ export function PremiumDashboardClient({
                         host: overviewChatHost,
                         examples: OVERVIEW_ASK_EXAMPLES,
                         starters: OVERVIEW_STARTER_QUESTIONS,
+            starterIcons: OVERVIEW_STARTER_ICONS,
                         variant: "hero",
                       }
                     : null
