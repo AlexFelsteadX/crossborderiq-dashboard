@@ -149,7 +149,7 @@ function WeeklyQuestion({
                 </ul>
                 <p className={cn(TEXT_SM, MUTED, "mt-2 tabular-nums")}>Base: {live.answer_count} leaders</p>
                 {!live.my_answer && (
-                  <p className={cn(LABEL, MUTED, "mt-1")}>Team preview. Answers from team accounts are not counted.</p>
+                  <p className={cn(TEXT_SM, MUTED, "mt-1")}>Team preview. Answers from team accounts are not counted.</p>
                 )}
               </>
             ) : !live.my_answer ? (
@@ -163,8 +163,7 @@ function WeeklyQuestion({
                       onClick={() => answer(live.id, option)}
                       className={cn(
                         TEXT_SM,
-                        BODY,
-                        "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border border-slate-700/70 bg-brand-navy px-4 py-2 text-left transition-colors hover:border-brand-teal hover:bg-brand-navy-1 disabled:opacity-60",
+                        "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border border-slate-500/70 bg-brand-navy-1 px-4 py-2 text-left text-slate-50 transition-colors hover:border-brand-teal hover:bg-brand-teal/10 disabled:opacity-60",
                         "focus-visible:border-brand-teal focus-visible:text-brand-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal/70",
                       )}
                     >

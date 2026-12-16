@@ -5,7 +5,7 @@ import { createPortal } from "react-dom"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import Link from "next/link"
-import { ArrowUp, FileSearch, Lock, MessageSquareText, RotateCcw, X, type LucideIcon } from "lucide-react"
+import { ArrowRight, ArrowUp, FileSearch, Lock, MessageSquareText, RotateCcw, X, type LucideIcon } from "lucide-react"
 import { UNLOCK_HREF, UNLOCK_LINE } from "@/components/dashboard/locked-panel"
 import { ASK_INPUT_LABEL as INLINE_INPUT_LABEL, useRotatingExample } from "@/components/dashboard/use-rotating-example"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -87,6 +87,13 @@ export interface InlineChatOptions {
 }
 
 const HERO_LINE = "See what other Global Mobility programs do. Every figure shows how many leaders are behind it."
+const CBIQ_MARK_SRC = "/cbiq-mark.png"
+
+// Hero surfaces are tints of the existing navy-1 token, so no new colors are introduced.
+// Input (12% lift) sits above the chips (8%), which sit above cards (navy-2) and the page (navy).
+const HERO_INPUT_SURFACE = "bg-[color-mix(in_srgb,var(--brand-navy-1)_88%,white)]"
+const HERO_CHIP_SURFACE =
+  "bg-[color-mix(in_srgb,var(--brand-navy-1)_92%,white)] hover:bg-[color-mix(in_srgb,var(--brand-navy-1)_89%,white)]"
 const HERO_FOLLOW_UP_PLACEHOLDER = "Ask a follow-up"
 const HERO_ROTATE_MS = 4000
 
@@ -859,12 +866,14 @@ export function AskCbiq({
           </li>
         ) : (
           <li key={m.id} className="flex items-start gap-3">
-            <span
+            <img
+              src={CBIQ_MARK_SRC}
+              alt=""
               aria-hidden="true"
-              className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand-teal/40 bg-brand-navy-2 text-xs font-bold tracking-tight text-brand-teal"
-            >
-              IQ
-            </span>
+              width={24}
+              height={24}
+              className="mt-2 h-6 w-6 shrink-0"
+            />
             <span className="sr-only">CBIQ:</span>
             <div
               className={`min-w-0 flex-1 rounded-2xl rounded-tl-md border px-5 py-4 text-[15px] leading-7 ${
@@ -1120,16 +1129,34 @@ export function AskCbiq({
 
   const heroBody = inline ? (
     <div className="flex flex-col gap-6">
-      {!hasMessages && (
+      {!hasMessages ? (
         <div className="mx-auto flex max-w-[720px] flex-col items-center gap-4 text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-brand-teal/30 bg-brand-teal/10 px-3 py-1 text-xs font-medium leading-5 text-slate-100">
-            <span className="h-2 w-2 rounded-full bg-brand-teal" aria-hidden="true" />
-            Live benchmark
-          </span>
+          <img
+            src={CBIQ_MARK_SRC}
+            alt=""
+            aria-hidden="true"
+            width={48}
+            height={48}
+            className={`h-12 w-12 ${streaming ? "animate-pulse motion-reduce:animate-none" : ""}`}
+          />
           <h2 className="text-balance text-4xl font-bold leading-tight tracking-tight text-slate-100 sm:text-5xl">
             Ask <span className="text-brand-teal">CBIQ</span>
           </h2>
           <p className="max-w-[560px] text-pretty text-base leading-relaxed text-slate-300">{HERO_LINE}</p>
+        </div>
+      ) : (
+        <div className="mx-auto flex w-full max-w-[720px] items-center gap-2">
+          <img
+            src={CBIQ_MARK_SRC}
+            alt=""
+            aria-hidden="true"
+            width={24}
+            height={24}
+            className={`h-6 w-6 ${streaming ? "animate-pulse motion-reduce:animate-none" : ""}`}
+          />
+          <h2 className="text-lg font-semibold leading-snug text-slate-100">
+            Ask <span className="text-brand-teal">CBIQ</span>
+          </h2>
         </div>
       )}
 
@@ -1159,7 +1186,9 @@ export function AskCbiq({
               void send(input, messages)
             }}
           >
-            <div className="flex items-end gap-2 rounded-[30px] border border-brand-teal/30 bg-brand-navy-1 py-2.5 pl-6 pr-2.5 shadow-[0_10px_30px_rgb(0_0_0/0.35)] transition-[border-color,box-shadow] duration-200 focus-within:border-brand-teal/80 focus-within:shadow-[0_0_0_4px_rgb(var(--brand-teal-rgb)/0.15),0_10px_30px_rgb(0_0_0/0.35)] motion-reduce:transition-none">
+            <div
+              className={`flex min-h-16 items-end gap-2 rounded-[32px] border-[1.5px] border-brand-teal/70 py-2.5 pl-6 pr-3 shadow-[0_10px_30px_rgb(0_0_0/0.35)] transition-[border-color,box-shadow] duration-200 focus-within:border-brand-teal focus-within:shadow-[0_0_0_4px_rgb(var(--brand-teal-rgb)/0.2),0_0_28px_rgb(var(--brand-teal-rgb)/0.3),0_10px_30px_rgb(0_0_0/0.35)] motion-reduce:transition-none ${HERO_INPUT_SURFACE}`}
+            >
               <label htmlFor="ask-cbiq-hero-input" className="sr-only">
                 {INLINE_INPUT_LABEL}
               </label>
@@ -1176,12 +1205,12 @@ export function AskCbiq({
                   maxLength={1000}
                   disabled={streaming}
                   placeholder={heroPlaceholder}
-                  className="block max-h-40 min-h-10 w-full resize-none bg-transparent py-2 text-base leading-6 text-slate-100 [field-sizing:content] placeholder:text-slate-400 focus:outline-none disabled:opacity-70"
+                  className="block max-h-40 min-h-10 w-full resize-none bg-transparent py-2 text-base leading-6 text-slate-100 [field-sizing:content] placeholder:text-slate-300 focus:outline-none disabled:opacity-70"
                 />
                 {showHeroExample && (
                   <span
                     aria-hidden="true"
-                    className={`pointer-events-none absolute inset-x-0 top-2 truncate text-base leading-6 text-slate-400 transition-opacity duration-300 motion-reduce:transition-none ${
+                    className={`pointer-events-none absolute inset-x-0 top-2 truncate text-base leading-6 text-slate-300 transition-opacity duration-300 motion-reduce:transition-none ${
                       inlineExample.visible ? "opacity-100" : "opacity-0"
                     }`}
                   >
@@ -1193,8 +1222,8 @@ export function AskCbiq({
                 type="submit"
                 disabled={streaming || remaining === 0}
                 aria-label="Send question"
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-brand-navy transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy-1 disabled:cursor-not-allowed disabled:opacity-50 ${
-                  input.trim() ? "bg-brand-teal hover:bg-brand-teal/90" : "bg-brand-teal/40"
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-brand-navy transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy-1 disabled:cursor-not-allowed disabled:opacity-50 bg-brand-teal ${
+                  input.trim() ? "hover:bg-brand-teal/90" : "opacity-60"
                 }`}
               >
                 <ArrowUp className="h-5 w-5" aria-hidden="true" />
@@ -1208,11 +1237,11 @@ export function AskCbiq({
             {remaining} {remaining === 1 ? "question" : "questions"} left {weekly ? "this week" : "today"}
           </p>
         )}
-        {!locked && !usedUp && renderAllowanceIntro("px-5 text-xs leading-5 text-slate-300 text-pretty")}
+        {!locked && !usedUp && renderAllowanceIntro("px-5 text-sm leading-6 text-slate-300 text-pretty")}
       </div>
 
       {!hasMessages && !locked && !usedUp && inline.starters.length > 0 && (
-        <ul aria-label="Suggested questions" className="mx-auto flex w-full max-w-[960px] flex-wrap justify-center gap-2 lg:grid lg:grid-cols-3 lg:gap-3">
+        <ul aria-label="Suggested questions" className="mx-auto flex w-full max-w-[960px] flex-col gap-3 lg:grid lg:grid-cols-3">
           {inline.starters.map((q, i) => {
             const Icon = inline.starterIcons?.[i]
             return (
@@ -1221,10 +1250,18 @@ export function AskCbiq({
                   type="button"
                   onClick={() => void send(q, messages)}
                   disabled={streaming || remaining === 0}
-                  className="flex w-full items-center gap-2.5 rounded-2xl border border-slate-700/70 bg-brand-navy-2 px-4 py-2.5 text-left text-sm leading-5 text-slate-200 shadow-[0_4px_12px_rgb(0_0_0/0.2)] transition-[border-color,transform,color] duration-200 hover:-translate-y-px hover:border-brand-teal hover:text-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal/70 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                  className={`flex min-h-[76px] w-full items-center gap-3 rounded-2xl border border-brand-teal/30 px-4 py-3 text-left text-sm font-medium leading-5 text-slate-50 shadow-[0_4px_12px_rgb(0_0_0/0.2)] transition-[border-color,background-color,transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-brand-teal hover:shadow-[0_10px_24px_rgb(0_0_0/0.35)] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal/70 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${HERO_CHIP_SURFACE}`}
                 >
-                  {Icon && <Icon className="h-4 w-4 shrink-0 text-brand-teal" aria-hidden="true" />}
-                  <span className="text-pretty">{q}</span>
+                  {Icon && (
+                    <span
+                      aria-hidden="true"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-teal/15"
+                    >
+                      <Icon className="h-4 w-4 text-brand-teal" />
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 text-pretty">{q}</span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-brand-teal" aria-hidden="true" />
                 </button>
               </li>
             )
