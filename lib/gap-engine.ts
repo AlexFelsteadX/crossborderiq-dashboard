@@ -45,6 +45,9 @@ export interface Gap {
   peer_stat: string
   peer_base: number
   peer_label: string
+  why_it_matters?: string
+  member_rating?: number
+  peer_share?: number
 }
 
 export interface UserSegments {
@@ -71,15 +74,59 @@ const NEEDLE = {
   btPolicy: { code: /business travel.*polic|travel compliance polic/i, label: /business travel.*polic/i },
   btDays: { code: /track.*(traveller|traveler).*days|(traveller|traveler) days.*track/i, label: /track.*(traveller|traveler).*days/i },
   btAccount: { code: /accountab/i, label: /accountab.*(compliance|failure)|who is accountable/i },
+  strategyDefined: { code: /^Q19$/i, label: /a^/ },
+  strategyAligned: { code: /^Q20$/i, label: /a^/ },
+  strategyEvp: { code: /^Q21$/i, label: /a^/ },
 }
 
 type NeedleKey = keyof typeof NEEDLE
 
-// E-code dimensions must match strictly on q_code; their label is never consulted,
-// so an unrelated question that happens to share wording cannot be miscaptured.
-// The text-keyed dimensions (q_code holds the full question text this wave) match
-// q_code first, then label.
-const CODE_ONLY: ReadonlySet<NeedleKey> = new Set(["tech", "ai", "leadership", "investment", "pressure"])
+// E-code and Q-code dimensions must match strictly on q_code; their label is never
+// consulted, so an unrelated question that happens to share wording cannot be
+// miscaptured. The text-keyed dimensions (q_code holds the full question text this
+// wave) match q_code first, then label.
+const CODE_ONLY: ReadonlySet<NeedleKey> = new Set([
+  "tech",
+  "ai",
+  "leadership",
+  "investment",
+  "pressure",
+  "strategyDefined",
+  "strategyAligned",
+  "strategyEvp",
+])
+
+// Mirrors the anonymity floor in get_workforce_peer_distribution
+// (scripts/2026-03-premium-gap-engine.sql), which never returns a base below 5.
+export const MIN_PEER_BASE = 5
+
+// Q22 (scope and complexity will grow) is an outlook, not a gap, so it is not listed.
+const STRATEGY_GAPS: Array<{ id: string; key: NeedleKey; dimension: string; why: string }> = [
+  {
+    id: "G7:Q19",
+    key: "strategyDefined",
+    dimension: "Defined strategy",
+    why: "A defined strategy is the starting point for budget, headcount and technology decisions.",
+  },
+  {
+    id: "G7:Q20",
+    key: "strategyAligned",
+    dimension: "Alignment to the business",
+    why: "Alignment to the business is what turns Global Mobility from a service into part of workforce planning.",
+  },
+  {
+    id: "G7:Q21",
+    key: "strategyEvp",
+    dimension: "Embedded in the EVP",
+    why: "Where Global Mobility is part of the EVP, it is used to attract and keep talent, not only to move people.",
+  },
+]
+
+function parseRating(answer: string | undefined): number | null {
+  const s = (answer ?? "").trim()
+  if (!/^[0-7]$/.test(s)) return null
+  return Number(s)
+}
 
 function matchesNeedle(qCode: string, qLabel: string, key: NeedleKey): boolean {
   const n = NEEDLE[key]
@@ -375,6 +422,36 @@ export function computeGaps(own: OwnAnswerRow[], peer: PeerRow[]): Gap[] {
         })
       }
     }
+  }
+
+  // ---- G7 Strategy ratings (Q19, Q20, Q21 on a 0 to 7 scale) ---------------
+  for (const s of STRATEGY_GAPS) {
+    const answers = userAnswers(own, s.key)
+    if (answers.length !== 1) continue
+    const rating = parseRating(answers[0])
+    if (rating === null || rating > 5) continue
+    const q = findPeerQuestion(pq, s.key)
+    if (!q || q.base_n < MIN_PEER_BASE) continue
+    const strong = q.options
+      .filter((o) => {
+        const v = o.answer_option.trim()
+        return v === "6" || v === "7"
+      })
+      .reduce((a, o) => a + o.respondents, 0)
+    const share = Math.round((100 * strong) / q.base_n)
+    if (share < 25) continue
+    gaps.push({
+      id: s.id,
+      dimension: s.dimension,
+      severity: rating <= 3 ? "gap" : "attention",
+      user_position: `You rated it ${rating} out of 7.`,
+      peer_stat: `${share}% of ${q.peer_label} rate this 6 or 7 out of 7.`,
+      peer_base: q.base_n,
+      peer_label: q.peer_label,
+      why_it_matters: s.why,
+      member_rating: rating,
+      peer_share: share,
+    })
   }
 
   // Severity-ordered, stable within a severity.

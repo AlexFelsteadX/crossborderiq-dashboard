@@ -18,7 +18,7 @@ const SYSTEM_PROMPT = `You are CBIQ's insights writer. You write short, direct b
 
 // Bump to invalidate every previously cached brief when the prompt or payload
 // contract changes.
-const BRIEF_CACHE_VERSION = "v2"
+const BRIEF_CACHE_VERSION = "v3"
 
 // Best-effort per-instance cache: brief is kept until the user's answers or the
 // peer pool watermark changes (spec section 3).
@@ -108,7 +108,25 @@ export async function GET() {
     p_region: segments.region_group,
     p_size: segments.size_band,
   })
-  const peer = (peerRes.error ? [] : ((peerRes.data ?? []) as PeerRow[]))
+  if (peerRes.error) {
+    console.error("[v0] gap-brief peer distribution failed:", peerRes.error.message)
+    return NextResponse.json({
+      hasResponse: true,
+      engineReady: true,
+      peerFailed: true,
+      isPaid,
+      entitled,
+      tier,
+      onTrial,
+      segments,
+      totalGaps: 0,
+      gaps: [],
+      lockedPreviews: [],
+      brief: null,
+      briefFailed: false,
+    })
+  }
+  const peer = (peerRes.data ?? []) as PeerRow[]
 
   // 3) Deterministic engine.
   const allGaps = computeGaps(own, peer)
@@ -140,6 +158,9 @@ export async function GET() {
             peer_stat: g.peer_stat,
             peer_base: g.peer_base,
             peer_label: g.peer_label,
+            ...(g.why_it_matters !== undefined && { why_it_matters: g.why_it_matters }),
+            ...(g.member_rating !== undefined && { member_rating_out_of_7: g.member_rating }),
+            ...(g.peer_share !== undefined && { peer_share_rating_6_or_7_pct: g.peer_share }),
           })),
           peer_investment_stats: peerInvestmentStats(peer),
         }
