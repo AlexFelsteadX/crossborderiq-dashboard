@@ -19,6 +19,7 @@ interface GapBriefResponse {
   entitled?: boolean
   tier: string
   onTrial: boolean
+  peerFailed?: boolean
   peerLabel?: string
   segments?: { region_group: string | null; industry_group: string | null; size_band: string | null }
   totalGaps?: number
@@ -44,9 +45,9 @@ const AI_BRIEF_DISCLOSURE =
 const SEVERITY_DEFINITION: Record<Severity, string> = {
   critical:
     "Critical: your answer is at the weak end where peers are clearly ahead (e.g. spreadsheets while 50%+ of peers run dedicated or partial platforms, no formal success measurement, or all three business-travel governance gaps).",
-  gap: "Gap: a clear shortfall against peers (e.g. no AI use while 40%+ of peers pilot or run it, measuring success but not ROI, a leadership expectation with no matching investment, or one or two business-travel governance gaps).",
+  gap: "Gap: a clear shortfall against peers (e.g. no AI use while 40%+ of peers pilot or run it, measuring success but not ROI, a leadership expectation with no matching investment, one or two business-travel governance gaps, or a strategy question rated 0 to 3 while 25%+ of peers rate it 6 or 7).",
   attention:
-    "Attention: you are moving but behind peers (e.g. evaluating a platform, planning AI, or a top pressure with no matching investment).",
+    "Attention: you are moving but behind peers (e.g. evaluating a platform, planning AI, a top pressure with no matching investment, or a strategy question rated 4 or 5 while 25%+ of peers rate it 6 or 7).",
 }
 
 const SEVERITY_CHIP: Record<Severity, string> = {
@@ -75,6 +76,7 @@ function GapCard({ gap }: { gap: Gap }) {
       </div>
       <p className="text-sm text-slate-200 mb-2">{gap.user_position}</p>
       <p className="text-sm text-slate-300">{gap.peer_stat}</p>
+      {gap.why_it_matters && <p className="mt-2 text-sm text-slate-400">{gap.why_it_matters}</p>}
       {gap.peer_base > 0 && (
         <p className="mt-2 text-[11px] uppercase tracking-wide text-slate-500">
           Base: {gap.peer_base} {gap.peer_base === 1 ? "organization" : "organizations"} &middot; {gap.peer_label}
@@ -165,6 +167,7 @@ function buildPdf(data: GapBriefResponse) {
     line(`${SEVERITY_LABEL[g.severity]} — ${g.dimension}`, 11, [15, 23, 42], 5, true)
     line(g.user_position, 10, [30, 41, 59], 4)
     line(g.peer_stat, 10, [51, 65, 85], 4)
+    if (g.why_it_matters) line(g.why_it_matters, 10, [51, 65, 85], 4)
     if (g.peer_base > 0) line(`Base: ${g.peer_base} organizations · ${g.peer_label}`, 8.5, [100, 116, 139], 10)
     y += 4
   }
@@ -270,6 +273,18 @@ function GapAnalysisPanelContent({
     )
   }
 
+  if (data.peerFailed) {
+    return shell(
+      <div className="text-center py-6" role="status">
+        <h2 className="text-xl font-bold text-slate-100 mb-2 inline-flex items-center gap-2">
+          Your Gaps, Explained
+          <PremiumInfo id="gapsPanel" />
+        </h2>
+        <p className="text-slate-400 max-w-xl mx-auto">We could not load your peer comparison. Please refresh the page.</p>
+      </div>,
+    )
+  }
+
   if (!data.hasResponse) {
     if (surveyCompleted) {
       return shell(
@@ -359,8 +374,7 @@ function GapAnalysisPanelContent({
           </p>
         ) : (
           <p className="text-slate-400">
-            No material gaps surfaced against {data.peerLabel ?? "your peer set"} on the dimensions we track. Your program
-            is keeping pace with peers.
+            No material gaps surfaced against your peer set on the dimensions we track.
           </p>
         )}
         {unlockFullCard}
