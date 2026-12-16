@@ -70,6 +70,8 @@ interface AskCbiqProps {
    * every message, form and counter with the drawer.
    */
   inline?: InlineChatOptions | null
+  /** Hides the "Ask CBIQ" trigger button. The drawer and the shared conversation stay mounted. */
+  hideTrigger?: boolean
 }
 
 export interface InlineChatOptions {
@@ -78,7 +80,13 @@ export interface InlineChatOptions {
   examples: readonly string[]
   /** Starter chips shown under the inline input until the first question. */
   starters: readonly string[]
+  /** "hero" renders the inline chat as a full-width, centered chat. Omit for the original inline layout. */
+  variant?: "hero"
 }
+
+const HERO_HEADING = "What do you want to know about Global Mobility programs?"
+const HERO_LINE = "Every answer comes from the benchmark, with the number of responses behind it."
+const HERO_FOLLOW_UP_PLACEHOLDER = "Ask a follow-up"
 
 
 const PEER_BLOCKED_LINE = "You already have a live question in the Community. You can ask another when it closes."
@@ -460,6 +468,7 @@ export function AskCbiq({
   askRequest,
   peerHandoff = null,
   inline = null,
+  hideTrigger = false,
 }: AskCbiqProps = {}) {
   // A 403 means the account has no Ask CBIQ access at all; a 429 only means the allowance is used up.
   const [noAccess, setNoAccess] = useState(false)
@@ -747,24 +756,8 @@ export function AskCbiq({
     Boolean(inlineHost) && !inlineFocused && input === "" && !streaming && !locked && !usedUp,
   )
 
-  const renderMessages = (idPrefix: string) => (
-    <ul className="flex flex-col gap-4">
-      {messages.map((m) =>
-        m.role === "user" ? (
-          <li key={m.id} className="flex justify-end">
-            <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-primary/15 px-4 py-2.5 text-sm text-slate-100">
-              {m.content}
-            </div>
-          </li>
-        ) : (
-          <li key={m.id} className="flex justify-start">
-            <div
-              className={`max-w-[92%] rounded-2xl rounded-bl-sm border px-4 py-3 text-sm ${
-                m.status === "error"
-                  ? "border-red-500/30 bg-red-500/10 text-red-200"
-                  : "border-slate-700/60 bg-brand-navy-3/60 text-slate-300"
-              }`}
-            >
+  const renderAssistantBody = (m: ChatMessage, idPrefix: string) => (
+    <>
               {m.status === "streaming" && !m.content ? (
                 <span role="status" className="inline-flex items-center gap-2 py-0.5 text-slate-400">
                   <span className="inline-flex gap-1" aria-hidden="true">
@@ -823,6 +816,61 @@ export function AskCbiq({
                   Request this as a custom analysis
                 </button>
               )}
+    </>
+  )
+
+  const renderMessages = (idPrefix: string) => (
+    <ul className="flex flex-col gap-4">
+      {messages.map((m) =>
+        m.role === "user" ? (
+          <li key={m.id} className="flex justify-end">
+            <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-sm bg-primary/15 px-4 py-2.5 text-sm text-slate-100">
+              {m.content}
+            </div>
+          </li>
+        ) : (
+          <li key={m.id} className="flex justify-start">
+            <div
+              className={`max-w-[92%] rounded-2xl rounded-bl-sm border px-4 py-3 text-sm ${
+                m.status === "error"
+                  ? "border-red-500/30 bg-red-500/10 text-red-200"
+                  : "border-slate-700/60 bg-brand-navy-3/60 text-slate-300"
+              }`}
+            >
+              {renderAssistantBody(m, idPrefix)}
+            </div>
+          </li>
+        ),
+      )}
+    </ul>
+  )
+
+  const renderHeroMessages = (idPrefix: string) => (
+    <ul className="flex flex-col gap-6">
+      {messages.map((m) =>
+        m.role === "user" ? (
+          <li key={m.id} className="flex justify-end">
+            <div className="max-w-[85%] whitespace-pre-wrap rounded-3xl bg-slate-700/60 px-5 py-3 text-[15px] leading-7 text-slate-100">
+              {m.content}
+            </div>
+          </li>
+        ) : (
+          <li key={m.id} className="flex items-start gap-3">
+            <span
+              aria-hidden="true"
+              className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-600 bg-brand-navy-3 text-xs font-bold tracking-tight text-slate-100"
+            >
+              IQ
+            </span>
+            <span className="sr-only">CBIQ:</span>
+            <div
+              className={`min-w-0 flex-1 text-[15px] leading-7 ${
+                m.status === "error"
+                  ? "rounded-2xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-red-200"
+                  : "pt-0.5 text-slate-200"
+              }`}
+            >
+              {renderAssistantBody(m, idPrefix)}
             </div>
           </li>
         ),
@@ -869,9 +917,9 @@ export function AskCbiq({
     </div>
   )
 
-  const renderAllowanceIntro = () =>
+  const renderAllowanceIntro = (className = "mt-2 text-xs leading-relaxed text-slate-400 text-pretty") =>
     weekly && !hasMessages && remaining === null ? (
-      <p className="mt-2 text-xs leading-relaxed text-slate-400 text-pretty">
+      <p className={className}>
         You have 3 questions this week.{" "}
         <Link href={SURVEY_HREF} className="text-primary underline underline-offset-2 hover:text-primary/90">
           Complete the 2027 survey
@@ -1058,19 +1106,158 @@ export function AskCbiq({
     </div>
   ) : null
 
+  const heroPlaceholder = streaming
+    ? "Answering…"
+    : hasMessages
+      ? HERO_FOLLOW_UP_PLACEHOLDER
+      : inlineFocused || !inlineExample.text
+        ? INLINE_INPUT_LABEL
+        : ""
+  const showHeroExample = !hasMessages && !inlineFocused && input === "" && !streaming && Boolean(inlineExample.text)
+
+  const heroBody = inline ? (
+    <div className="flex flex-col gap-6">
+      {!hasMessages && (
+        <div className="mx-auto flex max-w-[720px] flex-col items-center gap-3 text-center">
+          <h2 className="text-balance text-2xl font-semibold leading-tight tracking-tight text-slate-100 sm:text-[32px]">
+            {HERO_HEADING}
+          </h2>
+          <p className="text-pretty text-base leading-relaxed text-slate-300">{HERO_LINE}</p>
+        </div>
+      )}
+
+      {hasMessages && (
+        <div
+          ref={inlineScrollRef}
+          aria-live="polite"
+          className="max-h-[calc(70vh-10rem)] min-h-0 overflow-y-auto overscroll-contain"
+        >
+          <div className="mx-auto w-full max-w-[720px] pr-1">{renderHeroMessages("ask-cbiq-hero")}</div>
+        </div>
+      )}
+
+      <div className="mx-auto flex w-full max-w-[720px] flex-col gap-2">
+        {locked ? (
+          renderLocked("")
+        ) : usedUp ? (
+          renderUsedUp("")
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!input.trim()) {
+                inlineInputRef.current?.focus()
+                return
+              }
+              void send(input, messages)
+            }}
+          >
+            <div className="flex items-end gap-2 rounded-[28px] border border-slate-600 bg-brand-navy-3 py-2 pl-5 pr-2 transition-colors focus-within:border-brand-teal/70">
+              <label htmlFor="ask-cbiq-hero-input" className="sr-only">
+                {INLINE_INPUT_LABEL}
+              </label>
+              <div className="relative min-w-0 flex-1">
+                <textarea
+                  id="ask-cbiq-hero-input"
+                  ref={inlineInputRef}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={onKeyDown}
+                  onFocus={() => setInlineFocused(true)}
+                  onBlur={() => setInlineFocused(false)}
+                  rows={1}
+                  maxLength={1000}
+                  disabled={streaming}
+                  placeholder={heroPlaceholder}
+                  className="block max-h-40 min-h-10 w-full resize-none bg-transparent py-2 text-base leading-6 text-slate-100 [field-sizing:content] placeholder:text-slate-400 focus:outline-none disabled:opacity-70"
+                />
+                {showHeroExample && (
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-x-0 top-2 truncate text-base leading-6 text-slate-400 transition-opacity duration-300 motion-reduce:transition-none ${
+                      inlineExample.visible ? "opacity-100" : "opacity-0"
+                    }`}
+                  >
+                    {inlineExample.text}
+                  </span>
+                )}
+              </div>
+              <button
+                type="submit"
+                disabled={streaming || remaining === 0}
+                aria-label="Send question"
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy-3 disabled:cursor-not-allowed disabled:opacity-50 ${
+                  input.trim() ? "bg-brand-teal text-brand-navy hover:bg-brand-teal/90" : "bg-slate-700 text-slate-300"
+                }`}
+              >
+                <ArrowUp className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+          </form>
+        )}
+
+        {!locked && !usedUp && remaining !== null && (
+          <p className="px-5 text-xs leading-5 text-slate-300">
+            {remaining} {remaining === 1 ? "question" : "questions"} left {weekly ? "this week" : "today"}
+          </p>
+        )}
+        {!locked && !usedUp && renderAllowanceIntro("px-5 text-xs leading-5 text-slate-300 text-pretty")}
+      </div>
+
+      {!hasMessages && !locked && !usedUp && inline.starters.length > 0 && (
+        <div className="mx-auto flex w-full max-w-[720px] flex-col items-center gap-3">
+          <p className="text-xs font-medium uppercase tracking-wider text-slate-300">Try asking</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {inline.starters.map((q) => (
+              <button
+                key={q}
+                type="button"
+                onClick={() => void send(q, messages)}
+                disabled={streaming || remaining === 0}
+                className="rounded-full border border-slate-600 px-4 py-2 text-left text-sm text-slate-200 transition-colors hover:border-brand-teal hover:text-brand-teal focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal/70 disabled:opacity-50"
+              >
+                {q}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {showCustomAnalysis && (
+        <div className="mx-auto flex w-full max-w-[720px] flex-col items-center gap-3">
+          {!requestDraft && (
+            <button
+              type="button"
+              onClick={openFromFooter}
+              className="rounded-sm text-center text-sm text-slate-300 transition-colors hover:text-brand-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal/70"
+            >
+              Need something deeper?{" "}
+              <span className="text-brand-teal underline underline-offset-2">Request custom analysis.</span>
+            </button>
+          )}
+          {renderCustomRequest("ask-cbiq-hero", "w-full")}
+        </div>
+      )}
+    </div>
+  ) : null
+
+  const portalBody = inline?.variant === "hero" ? heroBody : inlineBody
+
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/20 focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/60"
-      >
-        <MessageSquareText className="h-4 w-4" aria-hidden="true" />
-        Ask CBIQ
-        <BetaTag />
-      </button>
+      {!hideTrigger && (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex items-center gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary/20 focus:outline-none focus-visible:ring-1 focus-visible:ring-primary/60"
+        >
+          <MessageSquareText className="h-4 w-4" aria-hidden="true" />
+          Ask CBIQ
+          <BetaTag />
+        </button>
+      )}
 
-      {inlineHost && inlineBody ? createPortal(inlineBody, inlineHost) : null}
+      {inlineHost && portalBody ? createPortal(portalBody, inlineHost) : null}
 
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent
