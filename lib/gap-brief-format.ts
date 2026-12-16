@@ -1,25 +1,22 @@
-// Shared shape and wording for the structured "What this means for you" brief.
+// Shared shape and wording for the structured "What to do next" brief.
 // The route validates against these rules and the panel and PDF render from them,
 // so the brief format cannot drift between the two.
 
 import type { Gap } from "@/lib/gap-engine"
 
 export const BRIEF_MAX_GAPS = 3
-export const BRIEF_MAX_WORDS = 120
+export const BRIEF_MAX_WORDS = 80
 export const BRIEF_HEADLINE_MAX_WORDS = 20
+export const BRIEF_NEXT_STEP_MAX_WORDS = 16
 
-export const WHERE_LABEL = "Where you stand:"
-export const NEXT_LABEL = "What to do next:"
-
-export interface BriefBlock {
+export interface BriefStep {
   gap: string
-  where_you_stand: string
   next_step: string
 }
 
 export interface StructuredBrief {
   headline: string
-  blocks: BriefBlock[]
+  steps: BriefStep[]
   moreGaps: number
 }
 
@@ -34,10 +31,7 @@ export function moreGapsLine(n: number): string | null {
 
 export function totalBriefWords(brief: StructuredBrief): number {
   let n = countWords(brief.headline)
-  for (const b of brief.blocks) {
-    n += countWords(b.gap) + countWords(WHERE_LABEL) + countWords(b.where_you_stand)
-    n += countWords(NEXT_LABEL) + countWords(b.next_step)
-  }
+  for (const s of brief.steps) n += countWords(s.gap) + countWords(s.next_step)
   const more = moreGapsLine(brief.moreGaps)
   if (more) n += countWords(more)
   return n
@@ -61,8 +55,8 @@ export function validateBrief(
   totalGaps: number,
   peerLabel: string,
 ): string | null {
-  if (brief.blocks.length !== briefGaps.length) return "block count"
-  const all = [brief.headline, ...brief.blocks.flatMap((b) => [b.where_you_stand, b.next_step])]
+  if (brief.steps.length !== briefGaps.length) return "step count"
+  const all = [brief.headline, ...brief.steps.map((s) => s.next_step)]
   for (const t of all) {
     if (!t.trim()) return "empty field"
     if (/[\u2014]/.test(t)) return "em dash"
@@ -74,17 +68,9 @@ export function validateBrief(
   if (countWords(brief.headline) > BRIEF_HEADLINE_MAX_WORDS) return "headline length"
   const headlineAllowed = new Set([String(totalGaps), ...numbersIn(peerLabel)])
   if (numbersIn(brief.headline).some((n) => !headlineAllowed.has(n))) return "headline figure"
-  for (let i = 0; i < briefGaps.length; i++) {
-    const g = briefGaps[i]
-    const b = brief.blocks[i]
-    if (/\d/.test(b.next_step)) return "number in next step"
-    const allowed = new Set([
-      ...numbersIn(`${g.user_position} ${g.peer_stat} ${g.peer_label}`),
-      String(g.peer_base),
-      ...(g.member_rating !== undefined ? [String(g.member_rating), "7"] : []),
-      ...(g.peer_share !== undefined ? [String(g.peer_share), "6", "7"] : []),
-    ])
-    if (numbersIn(b.where_you_stand).some((n) => !allowed.has(n))) return "figure not in gap"
+  for (const s of brief.steps) {
+    if (/\d/.test(s.next_step)) return "number in next step"
+    if (countWords(s.next_step) > BRIEF_NEXT_STEP_MAX_WORDS) return "next step length"
   }
   if (totalBriefWords(brief) > BRIEF_MAX_WORDS) return "total length"
   return null
