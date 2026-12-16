@@ -38,7 +38,7 @@ import { QuestionInfo, type QuestionInfoVariant } from "@/components/dashboard/q
 import { LockedPanel, UNLOCK_HREF, UNLOCK_LINE } from "@/components/dashboard/locked-panel"
 import { DashboardTabBar } from "@/components/dashboard/dashboard-tab-bar"
 import { AskCbiq, CORPORATE_STARTER_QUESTIONS } from "@/components/dashboard/ask-cbiq"
-import { GapAnalysisPanel } from "./gap-analysis-panel"
+import { GapAnalysisPanel, GAP_BRIEF_URL } from "./gap-analysis-panel"
 import { YourScorePanel, type ExploreTarget, type MySummary } from "./your-score-panel"
 import { CommunityPanel, type CommunityFocus, type ComposeRequest, type PulseBoard } from "./community-panel"
 import type { PeerQuestionDraft } from "@/lib/ask-cbiq-signals"
@@ -2213,7 +2213,7 @@ export function PremiumDashboardClient({
 
   // Pre-fill peer filters from the user's own segment. Same SWR key as the gap
   // panel, so this shares its single /api/gap-brief request.
-  const { data: gapBrief } = useSWR<GapBriefSegments>("/api/gap-brief", gapBriefFetcher, {
+  const { data: gapBrief } = useSWR<GapBriefSegments>(GAP_BRIEF_URL, gapBriefFetcher, {
     revalidateOnFocus: false,
   })
   const [ownSegment, setOwnSegment] = useState<OwnSegment | null>(null)

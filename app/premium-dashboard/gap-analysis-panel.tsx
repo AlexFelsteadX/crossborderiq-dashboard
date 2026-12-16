@@ -40,6 +40,12 @@ const fetcher = async (url: string) => {
   return r.json()
 }
 
+// Set to true to bring back the AI-written "What to do next" section on screen and in the PDF.
+export const SHOW_GAP_BRIEF = false
+
+// Shared with the dashboard's segment pre-fill so both use one request.
+export const GAP_BRIEF_URL = SHOW_GAP_BRIEF ? "/api/gap-brief" : "/api/gap-brief?brief=0"
+
 const BRIEF_HEADING = "What to do next"
 const AI_BRIEF_DISCLOSURE = "Suggested first steps, written by AI from your gap analysis."
 
@@ -255,8 +261,8 @@ function buildPdf(data: GapBriefResponse) {
 
   line(peerDataLine(data.generatedAt), 8.5, [100, 116, 139], 6)
 
-  y += 12
-  if (data.brief) {
+  if (SHOW_GAP_BRIEF && data.brief) {
+    y += 12
     line(BRIEF_HEADING, 13, [15, 23, 42], 6, true)
     line(AI_BRIEF_DISCLOSURE, 8.5, [100, 116, 139], 10)
     line(data.brief.headline, 10.5, [30, 41, 59], 10)
@@ -280,8 +286,9 @@ function Skeleton() {
   )
 }
 
-export const LOCKED_GAPS_DESCRIPTION =
-  "Your own answers compared with leaders like you, question by question, with severity ratings and an AI-written brief."
+export const LOCKED_GAPS_DESCRIPTION = SHOW_GAP_BRIEF
+  ? "Your own answers compared with leaders like you, question by question, with severity ratings and an AI-written brief."
+  : "Your own answers compared with leaders like you, question by question, with severity ratings."
 
 export function ResultsPendingNotice({ headingLevel = "h2" }: { headingLevel?: "h2" | "h3" }) {
   const Heading = headingLevel
@@ -313,7 +320,7 @@ function GapAnalysisPanelContent({
   suppressEmptyState: boolean
   surveyCompleted: boolean
 }) {
-  const { data, error, isLoading, isValidating, mutate } = useSWR<GapBriefResponse>("/api/gap-brief", fetcher, {
+  const { data, error, isLoading, isValidating, mutate } = useSWR<GapBriefResponse>(GAP_BRIEF_URL, fetcher, {
     revalidateOnFocus: false,
   })
   const [tracked, setTracked] = useState(false)
@@ -507,7 +514,7 @@ function GapAnalysisPanelContent({
       {!data.entitled && locked.length > 0 && (
         <div className="mt-6 rounded-xl border border-primary/30 bg-primary/5 p-5 text-center">
           <p className="text-slate-200 font-medium mb-3">
-            Unlock your full gap map and CBIQ Brief with Premium.
+            {SHOW_GAP_BRIEF ? "Unlock your full gap map and CBIQ Brief with Premium." : "Unlock your full gap map with Premium."}
           </p>
           <Link
             href="/pricing"
@@ -519,9 +526,9 @@ function GapAnalysisPanelContent({
         </div>
       )}
 
-      {data.entitled && data.brief && <BriefSection brief={data.brief} />}
+      {SHOW_GAP_BRIEF && data.entitled && data.brief && <BriefSection brief={data.brief} />}
 
-      {data.entitled && !data.brief && data.briefFailed && (
+      {SHOW_GAP_BRIEF && data.entitled && !data.brief && data.briefFailed && (
         <p className="rounded-xl border border-slate-700/50 bg-brand-navy/60 px-5 py-4 mt-6 text-sm text-slate-400">
           Your written brief is temporarily unavailable; your gap analysis is current.
         </p>

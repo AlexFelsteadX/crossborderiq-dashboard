@@ -77,7 +77,9 @@ function watermark(own: OwnAnswerRow[], peer: PeerRow[]): string {
   return String(h)
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  // `?brief=0` returns the gaps without generating the AI brief.
+  const includeBrief = new URL(request.url).searchParams.get("brief") !== "0"
   const supabase = await createClient()
 
   const {
@@ -162,7 +164,7 @@ export async function GET() {
   // 4) Narrative layer — entitled accounts only, and never blocks the gap cards.
   let brief: StructuredBrief | null = null
   let briefFailed = false
-  if (entitled && allGaps.length) {
+  if (includeBrief && entitled && allGaps.length) {
     const key = `${BRIEF_CACHE_VERSION}:${user.id}:${watermark(own, peer)}`
     if (briefCache.has(key)) {
       brief = briefCache.get(key)!
