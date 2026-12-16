@@ -7,6 +7,8 @@ import { track } from "@vercel/analytics"
 import { jsPDF } from "jspdf"
 import type { Gap, Severity } from "@/lib/gap-engine"
 import { PremiumInfo } from "@/components/dashboard/premium-info"
+import { SEVERITY_DEFINITION } from "@/lib/premium-explainers"
+import { NEXT_LABEL, WHERE_LABEL, moreGapsLine, type StructuredBrief } from "@/lib/gap-brief-format"
 import { LockedPanel } from "@/components/dashboard/locked-panel"
 
 interface GapBriefResponse {
@@ -27,7 +29,7 @@ interface GapBriefResponse {
   trackedQuestions?: number
   gaps?: Gap[]
   lockedPreviews?: Array<{ dimension: string; severity: Severity }>
-  brief?: string | null
+  brief?: StructuredBrief | null
   briefFailed?: boolean
   generatedAt?: string
 }
@@ -41,15 +43,6 @@ const fetcher = async (url: string) => {
 const AI_BRIEF_DISCLOSURE =
   "Written by AI from your gap analysis and live peer data. The figures are computed from the benchmark, not generated."
 
-// Mirrors the rules in lib/gap-engine.ts computeGaps; severity is set per rule, not by a numeric cut-off.
-const SEVERITY_DEFINITION: Record<Severity, string> = {
-  critical:
-    "Critical: your answer is at the weak end where peers are clearly ahead (e.g. spreadsheets while 50%+ of peers run dedicated or partial platforms, no formal success measurement, or all three business-travel governance gaps).",
-  gap: "Gap: a clear shortfall against peers (e.g. no AI use while 40%+ of peers pilot or run it, measuring success but not ROI, a leadership expectation with no matching investment, one or two business-travel governance gaps, or a strategy question rated 0 to 3 while 25%+ of peers rate it 6 or 7).",
-  attention:
-    "Attention: you are moving but behind peers (e.g. evaluating a platform, planning AI, a top pressure with no matching investment, or a strategy question rated 4 or 5 while 25%+ of peers rate it 6 or 7).",
-}
-
 const SEVERITY_CHIP: Record<Severity, string> = {
   critical: "bg-red-500/15 text-red-300 border-red-500/30",
   gap: "bg-amber-500/15 text-amber-300 border-amber-500/30",
@@ -62,7 +55,30 @@ const SEVERITY_LABEL: Record<Severity, string> = {
   attention: "Attention",
 }
 
+const RATING_SCALE = [0, 1, 2, 3, 4, 5, 6, 7]
+
+function RatingScale({ rating }: { rating: number }) {
+  return (
+    <div className="mt-4">
+      <div className="flex gap-1" role="img" aria-label={`Your rating: ${rating} of 7, on a scale from 0 to 7`}>
+        {RATING_SCALE.map((n) => (
+          <div
+            key={n}
+            className={`flex h-7 flex-1 items-center justify-center rounded text-xs font-semibold tabular-nums ${
+              n === rating ? "bg-primary text-brand-navy" : "bg-slate-700/40 text-slate-400"
+            }`}
+          >
+            {n}
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-sm text-slate-300">Your rating: {rating} of 7</p>
+    </div>
+  )
+}
+
 function GapCard({ gap }: { gap: Gap }) {
+  const isStrategy = gap.member_rating !== undefined && gap.peer_share !== undefined
   return (
     <div className="rounded-xl border border-slate-700/50 bg-brand-navy/60 p-5">
       <div className="flex items-start justify-between gap-3 mb-2">
@@ -74,8 +90,22 @@ function GapCard({ gap }: { gap: Gap }) {
           {SEVERITY_LABEL[gap.severity]}
         </span>
       </div>
-      <p className="text-sm text-slate-200 mb-2">{gap.user_position}</p>
-      <p className="text-sm text-slate-300">{gap.peer_stat}</p>
+      {isStrategy ? (
+        <>
+          <div className="flex items-center gap-3">
+            <span className="text-4xl font-bold tabular-nums text-slate-100">{gap.peer_share}%</span>
+            <span className="text-sm leading-snug text-slate-300 text-pretty">
+              of {gap.peer_label} rate this 6 or 7
+            </span>
+          </div>
+          <RatingScale rating={gap.member_rating!} />
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-slate-200 mb-2">{gap.user_position}</p>
+          <p className="text-sm text-slate-300">{gap.peer_stat}</p>
+        </>
+      )}
       {gap.why_it_matters && <p className="mt-2 text-sm text-slate-400">{gap.why_it_matters}</p>}
       {gap.peer_base > 0 && (
         <p className="mt-2 text-[11px] uppercase tracking-wide text-slate-500">
@@ -145,7 +175,7 @@ function buildPdf(data: GapBriefResponse) {
     }
   }
 
-  line("CBIQ Insights — Your Gaps, Explained", 18, [15, 23, 42], 10, true)
+  line("CBIQ Insights: Your Gaps, Explained", 18, [15, 23, 42], 10, true)
   const seg = data.segments
   if (seg) {
     const parts = [seg.industry_group, seg.region_group, seg.size_band].filter(Boolean)
@@ -153,33 +183,38 @@ function buildPdf(data: GapBriefResponse) {
   }
   line(`${data.totalGaps ?? data.gaps?.length ?? 0} gaps identified against ${data.peerLabel ?? "your peer set"}`, 11, [51, 65, 85], 16, true)
 
-  if (data.brief) {
-    line("Your CBIQ Brief", 13, [15, 23, 42], 8, true)
-    for (const para of data.brief.split(/\n{2,}/)) {
-      if (para.trim()) line(para.trim(), 10.5, [30, 41, 59], 10)
-      y += 4
-    }
-    y += 8
-  }
-
   line("Gap map", 13, [15, 23, 42], 8, true)
   for (const g of data.gaps ?? []) {
-    line(`${SEVERITY_LABEL[g.severity]} — ${g.dimension}`, 11, [15, 23, 42], 5, true)
-    line(g.user_position, 10, [30, 41, 59], 4)
-    line(g.peer_stat, 10, [51, 65, 85], 4)
+    line(`${SEVERITY_LABEL[g.severity]}: ${g.dimension}`, 11, [15, 23, 42], 5, true)
+    if (g.member_rating !== undefined && g.peer_share !== undefined) {
+      line(`${g.peer_share}% of ${g.peer_label} rate this 6 or 7`, 12, [15, 23, 42], 5, true)
+      line(`Your rating: ${g.member_rating} of 7`, 10, [30, 41, 59], 4)
+    } else {
+      line(g.user_position, 10, [30, 41, 59], 4)
+      line(g.peer_stat, 10, [51, 65, 85], 4)
+    }
     if (g.why_it_matters) line(g.why_it_matters, 10, [51, 65, 85], 4)
     if (g.peer_base > 0) line(`Base: ${g.peer_base} organizations · ${g.peer_label}`, 8.5, [100, 116, 139], 10)
     y += 4
   }
 
+  const generatedLine = `Generated from your benchmark responses and live CBIQ peer data as of ${data.generatedAt ?? new Date().toISOString().slice(0, 10)}. Figures carry their bases.`
+
   y += 8
-  line(
-    `Generated from your benchmark responses and live CBIQ peer data as of ${data.generatedAt ?? new Date().toISOString().slice(0, 10)}. Figures carry their bases.`,
-    8.5,
-    [100, 116, 139],
-    6,
-  )
-  line(AI_BRIEF_DISCLOSURE, 8.5, [100, 116, 139], 6)
+  if (data.brief) {
+    line("What this means for you", 13, [15, 23, 42], 6, true)
+    line(AI_BRIEF_DISCLOSURE, 8.5, [100, 116, 139], 10)
+    line(data.brief.headline, 10.5, [30, 41, 59], 10)
+    for (const b of data.brief.blocks) {
+      line(b.gap, 10.5, [15, 23, 42], 4, true)
+      line(`${WHERE_LABEL} ${b.where_you_stand}`, 10, [30, 41, 59], 4)
+      line(`${NEXT_LABEL} ${b.next_step}`, 10, [30, 41, 59], 10)
+    }
+    const more = moreGapsLine(data.brief.moreGaps)
+    if (more) line(more, 10, [51, 65, 85], 10)
+    y += 4
+  }
+  line(generatedLine, 8.5, [100, 116, 139], 6)
   doc.save("cbiq-gap-brief.pdf")
 }
 
@@ -370,7 +405,7 @@ function GapAnalysisPanelContent({
         {coverageLine}
         {isPartial ? (
           <p className="text-slate-400 mt-2">
-            No gaps surfaced on the questions you&apos;ve answered so far — but this is a partial picture.
+            No gaps surfaced on the questions you&apos;ve answered so far, but this is a partial picture.
           </p>
         ) : (
           <p className="text-slate-400">
@@ -407,36 +442,6 @@ function GapAnalysisPanelContent({
         )}
       </div>
 
-      {data.entitled && data.brief && (
-        <div className="rounded-xl border border-primary/20 bg-brand-navy/60 p-5 mb-6">
-          <h3 className="text-sm font-semibold uppercase tracking-wide text-primary mb-1">Your CBIQ Brief</h3>
-          <p className="text-[11px] text-slate-500 mb-3">{AI_BRIEF_DISCLOSURE}</p>
-          <div className="space-y-3">
-            {data.brief.split(/\n{2,}/).map((para, i) => (
-              <p key={i} className="text-sm leading-relaxed text-slate-200">
-                {para.trim()}
-              </p>
-            ))}
-          </div>
-          <p className="mt-4 border-t border-slate-700/50 pt-3 text-[11px] text-slate-500">
-            Generated from your benchmark responses and live CBIQ peer data as of {data.generatedAt}. Figures carry their
-            bases.
-          </p>
-        </div>
-      )}
-
-      {data.entitled && !data.brief && data.briefFailed && (
-        <p className="rounded-xl border border-slate-700/50 bg-brand-navy/60 px-5 py-4 mb-6 text-sm text-slate-400">
-          Your written brief is temporarily unavailable; your gap analysis is current.
-        </p>
-      )}
-
-      <ul className="mb-4 space-y-1 text-[11px] leading-relaxed text-slate-500" aria-label="Severity levels">
-        {(["critical", "gap", "attention"] as Severity[]).map((s) => (
-          <li key={s}>{SEVERITY_DEFINITION[s]}</li>
-        ))}
-      </ul>
-
       <div className="grid gap-4 md:grid-cols-2">
         {gaps.map((g) => (
           <GapCard key={g.id} gap={g} />
@@ -461,8 +466,46 @@ function GapAnalysisPanelContent({
         </div>
       )}
 
+      {data.entitled && data.brief && <BriefSection brief={data.brief} generatedAt={data.generatedAt} />}
+
+      {data.entitled && !data.brief && data.briefFailed && (
+        <p className="rounded-xl border border-slate-700/50 bg-brand-navy/60 px-5 py-4 mt-6 text-sm text-slate-400">
+          Your written brief is temporarily unavailable; your gap analysis is current.
+        </p>
+      )}
+
       {unlockFullCard}
     </div>,
+  )
+}
+
+function BriefSection({ brief, generatedAt }: { brief: StructuredBrief; generatedAt?: string }) {
+  const more = moreGapsLine(brief.moreGaps)
+  return (
+    <section aria-labelledby="gap-brief-heading" className="mt-6 rounded-xl border border-primary/20 bg-brand-navy/60 p-5">
+      <h3 id="gap-brief-heading" className="text-base font-semibold text-slate-100">
+        What this means for you
+      </h3>
+      <p className="mt-1 mb-4 text-[11px] text-slate-500">{AI_BRIEF_DISCLOSURE}</p>
+      <p className="text-sm leading-relaxed text-slate-200 text-pretty">{brief.headline}</p>
+      <div className="mt-4 flex flex-col gap-4">
+        {brief.blocks.map((b) => (
+          <div key={b.gap} className="flex flex-col gap-1 text-sm leading-relaxed">
+            <p className="font-semibold text-slate-100">{b.gap}</p>
+            <p className="text-slate-300">
+              <span className="font-medium text-slate-200">{WHERE_LABEL}</span> {b.where_you_stand}
+            </p>
+            <p className="text-slate-300">
+              <span className="font-medium text-slate-200">{NEXT_LABEL}</span> {b.next_step}
+            </p>
+          </div>
+        ))}
+      </div>
+      {more && <p className="mt-4 text-sm text-slate-400">{more}</p>}
+      <p className="mt-4 border-t border-slate-700/50 pt-3 text-[11px] text-slate-500">
+        Generated from your benchmark responses and live CBIQ peer data as of {generatedAt}. Figures carry their bases.
+      </p>
+    </section>
   )
 }
 

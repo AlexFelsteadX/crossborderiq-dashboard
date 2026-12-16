@@ -1,6 +1,17 @@
 import { NextResponse } from "next/server"
-import { generateText } from "ai"
+import { generateText, Output } from "ai"
+import { z } from "zod"
 import { createClient } from "@/lib/supabase/server"
+import {
+  BRIEF_MAX_GAPS,
+  BRIEF_MAX_WORDS,
+  NEXT_LABEL,
+  WHERE_LABEL,
+  countWords,
+  moreGapsLine,
+  validateBrief,
+  type StructuredBrief,
+} from "@/lib/gap-brief-format"
 import {
   benchmarkCoverage,
   computeGaps,
@@ -14,15 +25,48 @@ export const dynamic = "force-dynamic"
 
 const MODEL = "anthropic/claude-sonnet-4.6"
 
-const SYSTEM_PROMPT = `You are CBIQ's insights writer. You write short, direct briefs for Global Mobility leaders about how their program compares with peers. Use only the figures provided in the input JSON. Never invent, recalculate, or extrapolate numbers, and never present any field value from the JSON as a finding unless it appears in the gaps array. Never mention any organization by name. Plain text only: no markdown, no asterisks, no headers with symbols. US English. No em dashes. 'Global Mobility' capitalized. Structure: (1) a two-sentence summary of where the program stands; (2) one short paragraph per gap in the gaps array, in the order given, covering every gap provided and no others, each explaining why it matters given the leadership expectations in the JSON; (3) one closing paragraph on what organizations ahead of this profile typically do next, referencing only the peer statistics and investment areas explicitly present in the JSON, with no invented example metrics. Under 400 words. Confident, useful, never alarmist.`
+const SYSTEM_PROMPT = `You are CBIQ's insights writer. You write a short, structured brief for a Global Mobility leader about how their program compares with peers.
+
+Figures:
+- Use only the figures in the gaps array of the input JSON. Never invent, recalculate, round, or extrapolate a number.
+- Do not cite any other benchmark figure, including investment, pressure, expectation, or technology figures, even if they appear in the input.
+- Never mention any organization by name.
+
+Voice:
+- Address the reader as "you" and "your program". Never write "this program".
+- Do not describe or guess what the reader's program is doing, why they gave an answer or rating, or what a rating means or suggests. State the rating or answer and the peer figure only.
+- Plain words. Do not use: transactional, posture, headroom, leverage, strategic value, operational layer, positioned.
+- US English. No em dashes. "Global Mobility" capitalized. Plain text in every field: no markdown, no asterisks, no labels.
+
+Return:
+- headline: one sentence of 20 words or fewer saying how many gaps there are (total_gaps) and against which peer group (headline_peer_label).
+- blocks: exactly one entry per item in the gaps array, in the order given.
+  - gap: that gap's dimension, copied exactly.
+  - where_you_stand: ONE sentence of 22 words or fewer stating your position and the peer figure from that gap only.
+  - next_step: ONE sentence of 16 words or fewer giving a practical first action you could take this quarter. No numbers. No claims about what peers or other organizations do. Write it plainly as a suggested first step.
+
+The headline, every where_you_stand and every next_step together must total no more than word_budget words. Write nothing else: no scene-setting, no closing, no summary.`
+
+const BRIEF_WORD_MARGIN = 15
+
+const BRIEF_SCHEMA = z.object({
+  headline: z.string(),
+  blocks: z.array(
+    z.object({
+      gap: z.string(),
+      where_you_stand: z.string(),
+      next_step: z.string(),
+    }),
+  ),
+})
 
 // Bump to invalidate every previously cached brief when the prompt or payload
 // contract changes.
-const BRIEF_CACHE_VERSION = "v3"
+const BRIEF_CACHE_VERSION = "v4"
 
 // Best-effort per-instance cache: brief is kept until the user's answers or the
 // peer pool watermark changes (spec section 3).
-const briefCache = new Map<string, string>()
+const briefCache = new Map<string, StructuredBrief>()
 
 function watermark(own: OwnAnswerRow[], peer: PeerRow[]): string {
   const o = own
@@ -34,28 +78,6 @@ function watermark(own: OwnAnswerRow[], peer: PeerRow[]): string {
   const s = `${o}#${p}#${peer.length}`
   for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0
   return String(h)
-}
-
-// Labeled peer investment distribution for the closing paragraph, taken from the
-// investment question with the largest anonymity-floored base. Shares only, no
-// organization identifiers.
-function peerInvestmentStats(
-  peer: PeerRow[],
-): Array<{ area: string; peer_pct: number; peer_label: string; base_n: number }> {
-  const invest = peer.filter((r) => /invest/i.test(r.q_code) || /invest/i.test(r.question_label))
-  if (!invest.length) return []
-  const byBase = new Map<string, number>()
-  for (const r of invest) byBase.set(r.q_code, Math.max(byBase.get(r.q_code) ?? 0, Number(r.base_n) || 0))
-  const topQ = [...byBase.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
-  return invest
-    .filter((r) => r.q_code === topQ && (Number(r.base_n) || 0) > 0)
-    .map((r) => ({
-      area: r.answer_option,
-      peer_pct: Math.round((100 * (Number(r.respondents) || 0)) / (Number(r.base_n) || 1)),
-      peer_label: r.peer_label ?? "the wider market",
-      base_n: Number(r.base_n) || 0,
-    }))
-    .sort((a, b) => b.peer_pct - a.peer_pct)
 }
 
 export async function GET() {
@@ -141,38 +163,64 @@ export async function GET() {
     : allGaps.slice(2).map((g) => ({ dimension: g.dimension, severity: g.severity }))
 
   // 4) Narrative layer — entitled accounts only, and never blocks the gap cards.
-  let brief: string | null = null
+  let brief: StructuredBrief | null = null
   let briefFailed = false
   if (entitled && allGaps.length) {
     const key = `${BRIEF_CACHE_VERSION}:${user.id}:${watermark(own, peer)}`
     if (briefCache.has(key)) {
       brief = briefCache.get(key)!
     } else {
+      // computeGaps already returns gaps sorted by severity, so these are the top 3.
+      const briefGaps = allGaps.slice(0, BRIEF_MAX_GAPS)
+      const moreGaps = allGaps.length - briefGaps.length
+      const fixedWords =
+        briefGaps.reduce((n, g) => n + countWords(g.dimension) + countWords(WHERE_LABEL) + countWords(NEXT_LABEL), 0) +
+        countWords(moreGapsLine(moreGaps) ?? "")
+      const payload = {
+        total_gaps: allGaps.length,
+        headline_peer_label: peerLabel,
+        // Models overshoot word counts slightly, so ask for less than the hard limit.
+        word_budget: BRIEF_MAX_WORDS - fixedWords - BRIEF_WORD_MARGIN,
+        gaps: briefGaps.map((g) => ({
+          dimension: g.dimension,
+          severity: g.severity,
+          user_position: g.user_position,
+          peer_stat: g.peer_stat,
+          peer_base: g.peer_base,
+          peer_label: g.peer_label,
+          ...(g.member_rating !== undefined && { member_rating_out_of_7: g.member_rating }),
+          ...(g.peer_share !== undefined && { peer_share_rating_6_or_7_pct: g.peer_share }),
+        })),
+      }
       try {
-        const payload = {
-          user_segments: segments,
-          gaps: allGaps.map((g) => ({
-            dimension: g.dimension,
-            severity: g.severity,
-            user_position: g.user_position,
-            peer_stat: g.peer_stat,
-            peer_base: g.peer_base,
-            peer_label: g.peer_label,
-            ...(g.why_it_matters !== undefined && { why_it_matters: g.why_it_matters }),
-            ...(g.member_rating !== undefined && { member_rating_out_of_7: g.member_rating }),
-            ...(g.peer_share !== undefined && { peer_share_rating_6_or_7_pct: g.peer_share }),
-          })),
-          peer_investment_stats: peerInvestmentStats(peer),
+        for (let attempt = 1; attempt <= 2 && !brief; attempt++) {
+          const { output } = await generateText({
+            model: MODEL,
+            system: SYSTEM_PROMPT,
+            prompt: JSON.stringify(payload),
+            output: Output.object({ schema: BRIEF_SCHEMA }),
+            temperature: 0.3,
+            maxOutputTokens: 600,
+          })
+          const candidate: StructuredBrief = {
+            headline: output.headline.trim(),
+            // Gap names come from the engine, not the model, so they always match the cards.
+            blocks: output.blocks.slice(0, briefGaps.length).map((b, i) => ({
+              gap: briefGaps[i]?.dimension ?? b.gap,
+              where_you_stand: b.where_you_stand.trim(),
+              next_step: b.next_step.trim(),
+            })),
+            moreGaps,
+          }
+          const problem = validateBrief(candidate, briefGaps, allGaps.length, peerLabel)
+          if (problem) {
+            console.error(`[v0] gap-brief output rejected (attempt ${attempt}): ${problem}`)
+            continue
+          }
+          brief = candidate
         }
-        const { text } = await generateText({
-          model: MODEL,
-          system: SYSTEM_PROMPT,
-          prompt: JSON.stringify(payload),
-          temperature: 0.4,
-          maxOutputTokens: 700,
-        })
-        brief = text.trim()
-        briefCache.set(key, brief)
+        if (brief) briefCache.set(key, brief)
+        else briefFailed = true
       } catch (err) {
         console.error("[v0] gap-brief AI generation failed:", (err as Error).message)
         brief = null

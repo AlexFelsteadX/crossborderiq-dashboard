@@ -1,4 +1,14 @@
 import { bandScaleLabel } from "@/lib/scoring"
+import type { Severity } from "@/lib/gap-engine"
+
+// Mirrors the rules in lib/gap-engine.ts computeGaps; severity is set per rule, not by a numeric cut-off.
+export const SEVERITY_DEFINITION: Record<Severity, string> = {
+  critical:
+    "Critical: your answer is at the weak end where peers are clearly ahead (e.g. spreadsheets while 50%+ of peers run dedicated or partial platforms, no formal success measurement, or all three business-travel governance gaps).",
+  gap: "Gap: a clear shortfall against peers (e.g. no AI use while 40%+ of peers pilot or run it, measuring success but not ROI, a leadership expectation with no matching investment, one or two business-travel governance gaps, or a strategy question rated 0 to 3 while 25%+ of peers rate it 6 or 7).",
+  attention:
+    "Attention: you are moving but behind peers (e.g. evaluating a platform, planning AI, a top pressure with no matching investment, or a strategy question rated 4 or 5 while 25%+ of peers rate it 6 or 7).",
+}
 
 export type PremiumExplainerId =
   | "filtersBar"
@@ -25,7 +35,7 @@ export const PREMIUM_EXPLAINERS: Record<PremiumExplainerId, PremiumExplainer> = 
   },
   gapsPanel: {
     title: "The only panel about you specifically",
-    body: "This compares your own benchmark answers, the ones you gave at registration or in the survey, against leaders in your peer group, question by question. Severity reflects how far your answer sits from the peer norm. It does not follow the filters below; your peer group is fixed to organizations like yours. If this panel ever asks you to complete the benchmark and you already have, sign in with the email you registered with at a GME event.",
+    body: `This compares your own benchmark answers, the ones you gave at registration or in the survey, against leaders in your peer group, question by question. Severity reflects how far your answer sits from the peer norm. It does not follow the filters below; your peer group is fixed to organizations like yours. If this panel ever asks you to complete the benchmark and you already have, sign in with the email you registered with at a GME event.\n\n${SEVERITY_DEFINITION.critical}\n\n${SEVERITY_DEFINITION.gap}\n\n${SEVERITY_DEFINITION.attention}`,
   },
   startHere: {
     title: "The market in one line",
