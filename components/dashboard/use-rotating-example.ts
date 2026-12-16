@@ -15,7 +15,11 @@ function shuffled<T>(items: readonly T[]): T[] {
   return out
 }
 
-export function useRotatingExample(source: readonly string[] | undefined, active: boolean) {
+export function useRotatingExample(
+  source: readonly string[] | undefined,
+  active: boolean,
+  intervalMs: number = ROTATE_MS,
+) {
   // Shuffled after mount so the server and client render the same markup.
   const [examples, setExamples] = useState<string[] | null>(null)
   const [index, setIndex] = useState(0)
@@ -41,13 +45,13 @@ export function useRotatingExample(source: readonly string[] | undefined, active
         setIndex((i) => (i + 1) % examples.length)
         setVisible(true)
       }, FADE_MS)
-    }, ROTATE_MS)
+    }, intervalMs)
     return () => {
       clearInterval(interval)
       if (fadeTimer) clearTimeout(fadeTimer)
       setVisible(true)
     }
-  }, [active, examples])
+  }, [active, examples, intervalMs])
 
   return { text: examples?.[index] ?? null, visible }
 }

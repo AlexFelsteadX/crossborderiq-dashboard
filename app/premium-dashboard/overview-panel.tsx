@@ -3,7 +3,7 @@
 import { useState } from "react"
 import type { KeyedMutator } from "swr"
 import type { SupabaseClient } from "@supabase/supabase-js"
-import { ArrowRight, Loader2 } from "lucide-react"
+import { ArrowRight, Building2, Cpu, FileSpreadsheet, Loader2 } from "lucide-react"
 import { PremiumBar } from "@/components/dashboard/premium-ui"
 import { TEAM_MESSAGES, TeamHelpForm, postTeamHelp, type TeamHelpFields } from "@/components/dashboard/team-help-form"
 import { TEAM_HELP_BUTTON_LABEL, TEAM_HELP_LINE } from "@/lib/ask-cbiq-signals"
@@ -17,9 +17,10 @@ export { OVERVIEW_ASK_EXAMPLES } from "@/lib/ask-examples"
 export const OVERVIEW_STARTER_QUESTIONS = [
   "How many companies my size outsource immigration?",
   "How many programs have AI in production?",
-  "What is the biggest pressure on mobility teams right now?",
   "How many programs still run on spreadsheets?",
 ]
+
+export const OVERVIEW_STARTER_ICONS = [Building2, Cpu, FileSpreadsheet]
 
 const SURVEY_HREF = "https://www.cbiq.ai/survey"
 
@@ -37,8 +38,10 @@ const OUTLINE_BUTTON = cn(
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 focus-visible:ring-offset-brand-navy",
 )
 
-const CARD = cn("flex flex-col rounded-xl border px-5 py-5", HAIRLINE)
-const STRIP = cn("flex flex-col gap-4 rounded-xl border px-5 py-4 lg:flex-row lg:items-center lg:gap-8", HAIRLINE)
+const SURFACE = "border border-slate-700/50 bg-brand-navy-2 shadow-[0_8px_24px_rgb(0_0_0/0.3)]"
+const CARD = cn("flex flex-col rounded-xl px-5 py-5", SURFACE)
+const STRIP = cn("flex flex-col gap-4 rounded-xl px-5 py-5 lg:flex-row lg:items-center lg:gap-8", SURFACE)
+const PILL = cn(LABEL, "inline-flex items-center rounded-full border border-slate-700/70 bg-brand-navy font-medium")
 
 type OverviewTarget = "score" | "community"
 
@@ -46,10 +49,14 @@ type OverviewTarget = "score" | "community"
 // It is always mounted so a question carried over from /pulse/answer can be asked on arrival.
 function AskTheMarket({ chatHostRef }: { chatHostRef: (el: HTMLDivElement | null) => void }) {
   return (
-    <section
-      aria-label="Ask CBIQ"
-      className="rounded-2xl border border-slate-700 bg-brand-navy-1 px-4 py-8 sm:px-8 sm:py-12"
-    >
+    <section aria-label="Ask CBIQ" className="relative isolate px-1 py-8 sm:py-12">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-0 -z-10 h-[460px] w-full max-w-5xl -translate-x-1/2"
+        style={{
+          background: "radial-gradient(ellipse 50% 50% at 50% 45%, rgb(var(--brand-teal-rgb) / 0.12), transparent 100%)",
+        }}
+      />
       <div ref={chatHostRef} className="flex flex-col" />
     </section>
   )
@@ -103,14 +110,18 @@ function WeeklyQuestion({
 
   return (
     <section aria-labelledby="overview-week-label" className={CARD}>
-      <h2 id="overview-week-label" className={cn(TEXT_SM, MUTED, "font-medium")}>
+      <h2 id="overview-week-label" className="sr-only">
         {"This week's peer question"}
       </h2>
+      <span aria-hidden="true" className={cn(PILL, "self-start gap-2 border-brand-teal/30 px-2.5 py-0.5 text-slate-100")}>
+        <span className="h-1.5 w-1.5 rounded-full bg-brand-teal" />
+        This week
+      </span>
       {!live ? (
-        <p className={cn(TEXT_SM, BODY, "mt-2")}>No question this week.</p>
+        <p className={cn(TEXT_SM, BODY, "mt-3")}>No question this week.</p>
       ) : (
         <>
-          <h3 className={cn("mt-1 text-pretty text-base font-semibold leading-snug", BODY)}>{live.question}</h3>
+          <h3 className={cn("mt-3 text-pretty text-base font-semibold leading-snug", BODY)}>{live.question}</h3>
           {!live.results && !live.my_answer && (
             <p className={cn(TEXT_SM, MUTED, "mt-1")}>Answer to see how other leaders responded.</p>
           )}
@@ -153,8 +164,7 @@ function WeeklyQuestion({
                       className={cn(
                         TEXT_SM,
                         BODY,
-                        "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border px-4 py-2 text-left transition-colors hover:border-brand-teal hover:text-brand-teal disabled:opacity-60",
-                        HAIRLINE,
+                        "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg border border-slate-700/70 bg-brand-navy px-4 py-2 text-left transition-colors hover:border-brand-teal hover:bg-brand-navy-1 disabled:opacity-60",
                         "focus-visible:border-brand-teal focus-visible:text-brand-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal/70",
                       )}
                     >
@@ -220,12 +230,12 @@ function LeadersAsking({
               className={cn(
                 TEXT_SM,
                 BODY,
-                "flex w-full items-baseline gap-4 py-3 text-left transition-colors hover:text-brand-teal",
+                "flex w-full items-center gap-4 py-3 text-left transition-colors hover:text-brand-teal",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-teal/70",
               )}
             >
               <span className="line-clamp-2 min-w-0 flex-1 text-pretty">{q.question}</span>
-              <span className={cn("shrink-0 tabular-nums", MUTED)}>
+              <span className={cn(PILL, "shrink-0 px-2.5 py-0.5 tabular-nums text-slate-300")}>
                 {q.answer_count} {q.answer_count === 1 ? "answer" : "answers"}
               </span>
             </button>
@@ -376,7 +386,7 @@ function ScoreStrip({
           Your Global Mobility maturity score
         </h2>
         <p className="mt-1 flex items-baseline gap-2">
-          <span className="text-4xl font-bold leading-none tracking-tight tabular-nums text-slate-100">{score}</span>
+          <span className="text-[40px] font-bold leading-none tracking-tight tabular-nums text-slate-50">{score}</span>
           <span className={cn("text-base tabular-nums", MUTED)}>/ 100</span>
           <span className="ml-2 text-base font-semibold text-brand-teal">{band.name}</span>
         </p>
@@ -390,7 +400,8 @@ function ScoreStrip({
         <div className={cn("flex flex-col gap-1 lg:max-w-xs", TEXT_SM)}>
           {summary.percentile != null && (
             <p className={BODY}>
-              Higher than <span className="tabular-nums">{Math.round(summary.percentile)}%</span> of your peer group
+              Higher than <span className="font-bold tabular-nums text-slate-50">{Math.round(summary.percentile)}%</span>{" "}
+              of your peer group
             </p>
           )}
           {biggestGap && (
@@ -414,18 +425,24 @@ function BandScale({ score, current }: { score: number; current: string }) {
   return (
     <div role="img" aria-label={`Score ${score} of 100, ${current} band`}>
       <div className="relative">
-        <div className="flex h-1.5 gap-0.5">
-          {MMI_BANDS.map((b) => (
-            <div
-              key={b.name}
-              style={{ flexGrow: b.max - b.min + 1, flexBasis: 0 }}
-              className={b.name === current ? "bg-brand-teal" : "bg-slate-700"}
-            />
-          ))}
+        <div className="flex h-2.5 gap-0.5">
+          {MMI_BANDS.map((b) => {
+            const span = b.max - b.min + 1
+            const reached = Math.min(Math.max((position - b.min) / span, 0), 1) * 100
+            return (
+              <div
+                key={b.name}
+                style={{ flexGrow: span, flexBasis: 0 }}
+                className="overflow-hidden rounded-full bg-slate-700"
+              >
+                <div className="h-full bg-brand-teal" style={{ width: `${reached}%` }} />
+              </div>
+            )
+          })}
         </div>
         <span
           aria-hidden="true"
-          className="absolute -top-1 h-3.5 w-0.5 -translate-x-1/2 bg-slate-100"
+          className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-brand-teal bg-slate-50 shadow-[0_0_0_3px_var(--brand-navy-2)]"
           style={{ left: `${position}%` }}
         />
       </div>
