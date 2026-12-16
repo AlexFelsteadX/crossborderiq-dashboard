@@ -56,6 +56,7 @@ export interface BatchEmail {
   to: string
   subject: string
   html: string
+  text?: string
   headers?: Record<string, string>
 }
 
@@ -80,6 +81,8 @@ export async function sendEmailBatch(messages: BatchEmail[]): Promise<{ sent: nu
           to: m.to,
           subject: m.subject,
           html: m.html,
+          // Only set when provided, so messages without a text part are sent exactly as before.
+          ...(m.text ? { text: m.text } : {}),
           replyTo: DEFAULT_REPLY_TO,
           headers: m.headers,
         })),
