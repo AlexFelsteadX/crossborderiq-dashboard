@@ -2549,12 +2549,14 @@ export function PremiumDashboardClient({
                 initialQuestion={searchParams.get("ask")?.slice(0, 500) || undefined}
                 askRequest={askRequest}
                 peerHandoff={peerHandoff}
+                hideTrigger={showOverview}
                 inline={
                   showOverview
                     ? {
                         host: overviewChatHost,
                         examples: OVERVIEW_ASK_EXAMPLES,
                         starters: OVERVIEW_STARTER_QUESTIONS,
+                        variant: "hero",
                       }
                     : null
                 }
