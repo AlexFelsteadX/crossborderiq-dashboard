@@ -8,11 +8,18 @@ export const benchmarkQuestionFor = (weeklyQuestion: string) =>
 interface Props {
   email: string;
   busy: boolean;
+  sending: boolean;
   disabled: boolean;
   onContinue: () => void;
 }
 
-export function BenchmarkPrompt({ email, busy, disabled, onContinue }: Props) {
+export function BenchmarkPrompt({
+  email,
+  busy,
+  sending,
+  disabled,
+  onContinue,
+}: Props) {
   return (
     <section
       aria-labelledby="pulse-benchmark-title"
@@ -52,9 +59,11 @@ export function BenchmarkPrompt({ email, busy, disabled, onContinue }: Props) {
             className="text-xs text-slate-400"
             role={busy ? "status" : undefined}
           >
-            {busy
+            {sending
               ? `Sending a sign-in code to ${email}`
-              : "We will email you a sign-in code. No password."}
+              : busy
+                ? "Opening CBIQ"
+                : "We will email you a sign-in code. No password."}
           </p>
         </div>
       </div>

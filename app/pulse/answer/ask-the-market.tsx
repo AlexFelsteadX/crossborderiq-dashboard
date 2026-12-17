@@ -18,6 +18,7 @@ import { BenchmarkPrompt, benchmarkQuestionFor } from "./benchmark-prompt";
 
 const OVERVIEW_PATH = "/premium-dashboard";
 const COMMUNITY_PATH = "/premium-dashboard?tab=community";
+const STEP_TIMEOUT_MS = 10_000;
 
 type Busy = "ask" | "benchmark" | "community" | null;
 
@@ -31,34 +32,55 @@ export function AskTheMarket({
   const [input, setInput] = useState("");
   const [focused, setFocused] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
+  const [sendingCode, setSendingCode] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const example = useRotatingExample(
     OVERVIEW_ASK_EXAMPLES,
     !focused && input === "" && !busy,
   );
 
-  // Requests a code for the email verified from the signed link only, so a forwarded
-  // link sends the code to its original owner and the holder gains nothing.
+  // A browser that is already signed in continues as that account, whichever email
+  // the link carries: the question is asked under that member's own allowance and
+  // tier, and nobody is signed out. Otherwise a code is requested for the email
+  // verified from the signed link only, so a forwarded link sends the code to its
+  // original owner and the holder gains nothing.
   const continueToPlatform = async (
     question: string | null,
     source: Busy = question ? "ask" : "community",
   ) => {
     setBusy(source);
     const next = question ? OVERVIEW_PATH : COMMUNITY_PATH;
+    const loginUrl = `/login?from=pulse&next=${encodeURIComponent(next)}`;
     if (question) savePendingAsk(question);
     else clearPendingAsk();
 
-    const supabase = createClient();
-    const { data } = await supabase.auth
-      .getSession()
-      .catch(() => ({ data: { session: null } }));
-    if (data.session?.user.email?.toLowerCase() === email.toLowerCase()) {
-      window.location.assign(next);
-      return;
-    }
+    let finished = false;
+    let timer: number | undefined;
+    const go = (url: string) => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timer);
+      window.location.assign(url);
+    };
+    const fallbackToSignIn = () => {
+      if (finished) return;
+      savePulseSignIn({ email, codeSent: false });
+      setSendingCode(false);
+      setBusy(null);
+      go(loginUrl);
+    };
+    timer = window.setTimeout(fallbackToSignIn, STEP_TIMEOUT_MS);
 
-    let codeSent = false;
     try {
+      const supabase = createClient();
+      const { data } = await supabase.auth.getSession();
+      if (finished) return;
+      if (data.session) {
+        go(next);
+        return;
+      }
+
+      setSendingCode(true);
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
@@ -66,14 +88,16 @@ export function AskTheMarket({
           emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
         },
       });
-      codeSent = !error;
+      if (finished) return;
+      if (error) {
+        fallbackToSignIn();
+        return;
+      }
+      savePulseSignIn({ email, codeSent: true });
+      go(loginUrl);
     } catch {
-      codeSent = false;
+      fallbackToSignIn();
     }
-    savePulseSignIn({ email, codeSent });
-    window.location.assign(
-      `/login?from=pulse&next=${encodeURIComponent(next)}`,
-    );
   };
 
   const onSubmit = (e: FormEvent) => {
@@ -104,6 +128,7 @@ export function AskTheMarket({
         <BenchmarkPrompt
           email={email}
           busy={busy === "benchmark"}
+          sending={busy === "benchmark" && sendingCode}
           disabled={busy !== null}
           onContinue={() => {
             if (!busy) void continueToPlatform(benchmarkQuestion, "benchmark");
@@ -172,7 +197,7 @@ export function AskTheMarket({
 
         {busy && busy !== "benchmark" && (
           <p className="mt-3 text-xs text-slate-400" role="status">
-            Sending a sign-in code to {email}
+            {sendingCode ? `Sending a sign-in code to ${email}` : "Opening CBIQ"}
           </p>
         )}
       </div>
