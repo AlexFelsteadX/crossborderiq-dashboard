@@ -269,7 +269,7 @@ export function HrPreviewClient({ initialTab, initialQuestion, initialFilters, i
             <TabButton
               value="not-reviewing"
               icon={Users}
-              title="Not yet reviewing"
+              title="Related buyer priorities"
               description="Leaders with no review planned, and what matters to them."
               badge={notReviewingCount}
               badgeLabel={notReviewingCount === 1 ? "matching leader" : "matching leaders"}

@@ -36,8 +36,8 @@ export function NotReviewingTab({ orgs, services, onClearFilters }: {
     <section aria-labelledby="not-reviewing-heading" className="flex flex-col gap-5">
       <SectionHeading
         id="not-reviewing-heading"
-        title="Not yet reviewing"
-        description="Leaders who are not reviewing providers yet. See what is pressing for them and what they want to achieve."
+        title="Related buyer priorities"
+        description="Organizations with no provider review planned. See what they are prioritizing, the pressures they report and the outcomes they want."
       />
 
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-end">
@@ -65,7 +65,7 @@ export function NotReviewingTab({ orgs, services, onClearFilters }: {
 
       {rows.length > 0 ? (
         <>
-          <PipelineList rows={rows.slice(0, shown)} highlight={highlight} label="Leaders not yet reviewing" />
+          <PipelineList rows={rows.slice(0, shown)} highlight={highlight} label="Related buyer priorities" />
           <div className="flex flex-col items-center gap-3 pt-2">
             {remaining > 0 ? (
               <>
